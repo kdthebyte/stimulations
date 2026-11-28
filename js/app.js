@@ -25,7 +25,7 @@
       h('div', { class: 'emoji' }, [s.human, h('small', {}, ['vs']), s.computer]),
       h('h3', {}, [s.title]),
       h('p', {}, [s.blurb]),
-      h('div', { class: 'meta' }, [h('span', { class: 'tag grey' }, [s.level]), prog.done[s.id] ? h('span', { class: 'tag done' }, ['✔ Done']) : h('span', { class: 'tag' }, ['Try it'])])
+      h('div', { class: 'meta' }, [h('span', { class: 'tag grey' }, [s.level]), s.visual ? h('span', { class: 'tag' }, ['🎬 Visual story']) : null, prog.done[s.id] ? h('span', { class: 'tag done' }, ['✔ Done']) : h('span', { class: 'tag' }, ['Try it'])])
     ]);
   }
 
@@ -52,9 +52,9 @@
     var next = SIMS.find(function (s) { return !prog.done[s.id]; }) || SIMS[0];
     app.appendChild(h('section', { class: 'hero' }, [
       h('div', { class: 'fade-in' }, [
-        h('span', { class: 'eyebrow' }, ['☁️ Learn by comparing']),
-        h('h1', { html: 'Computers explained <span class="grad">like people.</span>' }),
-        h('p', { class: 'lead' }, ['No IT background needed. Every idea in computers, networking and cyber security is shown as something you already know: your brain, your home, a phone call, a security guard.']),
+        h('span', { class: 'eyebrow' }, ['✦ Learn by seeing']),
+        h('h1', { html: 'See how things work, <span class="grad">not just read about it.</span>' }),
+        h('p', { class: 'lead' }, ['Visual simulations, side-by-side comparisons and simple theories for everyone. Every idea is shown as something you already know: your brain, your home, a phone call, a security guard. Starting with computers and the internet, with the human body, physics and biology on the way.']),
         h('div', { class: 'btns' }, [h('a', { class: 'btn primary', href: '#/sim/' + next.id }, [doneCount() ? 'Continue: ' + next.title : 'Start the first simulation']), h('a', { class: 'btn', href: '#/compare' }, ['See comparisons'])]),
         h('div', { class: 'stats' }, [
           h('div', { class: 'card stat' }, [h('b', {}, [doneCount() + ' / ' + SIMS.length]), h('span', {}, ['simulations done'])]),
@@ -64,21 +64,66 @@
       ]),
       rot
     ]));
-    app.appendChild(h('div', { class: 'page-head' }, [h('h2', {}, ['Simulations']), h('p', { class: 'muted' }, ['Hands-on, play with them. Each one ends with a 1-question check.'])]));
+    var story = SIMS.find(function (x) { return x.id === 'internet'; });
+    if (story && window.internetPreview) {
+      app.appendChild(h('a', { class: 'card feature fade-in', href: '#/sim/internet' }, [
+        h('div', {}, [h('span', { class: 'eyebrow' }, ['🎬 Visual story']), h('h2', {}, [story.title]), h('p', { class: 'muted' }, [story.blurb]), h('span', { class: 'btn primary' }, ['▶ Watch it'])]),
+        h('div', { class: 'mini' }, [window.internetPreview()])
+      ]));
+    }
+    app.appendChild(h('div', { class: 'page-head' }, [h('h2', {}, ['Subjects']), h('p', { class: 'muted' }, ['Pick a world to explore. More are being added.'])]));
+    app.appendChild(subjectGrid());
+    app.appendChild(h('div', { class: 'page-head', style: 'margin-top:46px' }, [h('h2', {}, ['Start here']), h('p', { class: 'muted' }, ['Hands-on simulations. Each one ends with a 1-question check.'])]));
     var g = h('div', { class: 'grid' }); SIMS.slice(0, 6).forEach(function (s) { g.appendChild(simCard(s)); }); app.appendChild(g);
     app.appendChild(h('div', { class: 'btns', style: 'margin:18px 0 40px' }, [h('a', { class: 'btn', href: '#/sims' }, ['All ' + SIMS.length + ' simulations →'])]));
     app.appendChild(h('div', { class: 'grid' }, [
-      h('a', { class: 'card sim-card', href: '#/compare' }, [h('div', { class: 'emoji' }, ['📊']), h('h3', {}, ['Comparison tables']), h('p', {}, ['Human body vs computer, a city vs a network, home safety vs cyber security, and your tools as people.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [window.COMPARE.reduce(function (n, c) { return n + c.rows.length; }, 0) + ' comparisons'])])]),
-      h('a', { class: 'card sim-card', href: '#/theory' }, [h('div', { class: 'emoji' }, ['📚']), h('h3', {}, ['Theory in plain English']), h('p', {}, ['The CIA triad, OSI model, defense in depth, incident response and more, each with an everyday picture.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [window.THEORY.length + ' short explainers'])])])
+      h('a', { class: 'card sim-card', href: '#/compare' }, [h('div', { class: 'emoji' }, ['⚖️']), h('h3', {}, ['Comparison tables']), h('p', {}, ['Human body vs computer, a city vs a network, home safety vs cyber security, and your tools as people.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [window.COMPARE.reduce(function (n, c) { return n + c.rows.length; }, 0) + ' comparisons'])])]),
+      h('a', { class: 'card sim-card', href: '#/theory' }, [h('div', { class: 'emoji' }, ['📜']), h('h3', {}, ['Theory in plain words']), h('p', {}, ['The CIA triad, OSI model, defense in depth, incident response and more, each with an everyday picture.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [window.THEORY.length + ' short explainers'])])])
     ]));
   }
 
-  function sims() {
-    app.appendChild(h('div', { class: 'page-head fade-in' }, [h('span', { class: 'eyebrow' }, ['🎮 ' + doneCount() + ' of ' + SIMS.length + ' done']), h('h1', {}, ['Simulations']), h('p', { class: 'muted' }, ['Play with each idea. Start at the top if you\'re new: they go from computer basics, to networking, to security, to the SOC job itself.'])]));
-    var levels = []; SIMS.forEach(function (s) { if (levels.indexOf(s.level) < 0) levels.push(s.level); });
+  function subjectGrid() {
+    var g = h('div', { class: 'subjects' });
+    window.SUBJECTS.forEach(function (sb) {
+      var n = SIMS.filter(function (x) { return x.subject === sb.id; }).length;
+      g.appendChild(h(sb.ready ? 'a' : 'div', { class: 'card subject fade-in' + (sb.ready ? '' : ' soon'), href: sb.ready ? '#/subject/' + sb.id : null }, [
+        h('div', { class: 'orb' }, [sb.icon]), h('h3', {}, [sb.name]), h('p', {}, [sb.desc]),
+        h('div', { class: 'meta' }, [sb.ready ? h('span', { class: 'tag' }, [n + ' simulations']) : h('span', { class: 'tag grey' }, ['Coming soon'])])
+      ]));
+    });
+    [].forEach.call(g.querySelectorAll('[href="null"]'), function (e) { e.removeAttribute('href'); });
+    return g;
+  }
+
+  function subjects() {
+    app.appendChild(h('div', { class: 'page-head fade-in' }, [h('span', { class: 'eyebrow' }, ['🪐 ' + window.SUBJECTS.length + ' worlds']), h('h1', {}, ['Subjects']), h('p', { class: 'muted' }, ['Every subject gets the same three things: simulations to play with, comparisons to everyday life, and short theories with pictures.'])]));
+    app.appendChild(subjectGrid());
+  }
+
+  function subject(id) {
+    var sb = window.SUBJECTS.find(function (x) { return x.id === id; });
+    if (!sb) return notFound();
+    app.appendChild(h('a', { class: 'back', href: '#/subjects' }, ['← All subjects']));
+    app.appendChild(h('div', { class: 'page-head fade-in' }, [h('span', { class: 'eyebrow' }, [sb.icon + ' Subject']), h('h1', {}, [sb.name]), h('p', { class: 'muted' }, [sb.desc])]));
+    if (!sb.ready) { app.appendChild(h('div', { class: 'card' }, [h('h3', {}, ['Coming soon']), h('p', { class: 'muted' }, ['Simulations for this subject are being made. Check back later.'])])); return; }
+    simsBy(SIMS.filter(function (x) { return x.subject === id; }));
+    var nc = window.COMPARE.filter(function (c) { return c.subject === id; }).length, nt = window.THEORY.filter(function (t) { return t.subject === id; }).length;
+    app.appendChild(h('div', { class: 'btns', style: 'margin-top:30px' }, [h('a', { class: 'btn', href: '#/compare' }, ['⚖️ ' + nc + ' comparison tables']), h('a', { class: 'btn', href: '#/theory' }, ['📜 ' + nt + ' theories'])]));
+  }
+
+  function simsBy(list) {
+    var levels = []; list.forEach(function (s) { if (levels.indexOf(s.level) < 0) levels.push(s.level); });
     levels.forEach(function (l) {
       app.appendChild(h('h3', { class: 'muted', style: 'margin:28px 0 12px' }, [l]));
-      var g = h('div', { class: 'grid' }); SIMS.filter(function (s) { return s.level === l; }).forEach(function (s) { g.appendChild(simCard(s)); }); app.appendChild(g);
+      var g = h('div', { class: 'grid' }); list.filter(function (s) { return s.level === l; }).forEach(function (s) { g.appendChild(simCard(s)); }); app.appendChild(g);
+    });
+  }
+
+  function sims() {
+    app.appendChild(h('div', { class: 'page-head fade-in' }, [h('span', { class: 'eyebrow' }, ['🎮 ' + doneCount() + ' of ' + SIMS.length + ' done']), h('h1', {}, ['Simulations']), h('p', { class: 'muted' }, ['Play with each idea. Start at the top if you\'re new: each subject goes from the basics to the real-world job.'])]));
+    window.SUBJECTS.filter(function (sb) { return sb.ready; }).forEach(function (sb) {
+      app.appendChild(h('h2', { style: 'margin-top:30px' }, [sb.icon + ' ' + sb.name]));
+      simsBy(SIMS.filter(function (x) { return x.subject === sb.id; }));
     });
   }
 
@@ -86,7 +131,8 @@
     var s = SIMS.find(function (x) { return x.id === id; });
     if (!s) return notFound();
     var i = SIMS.indexOf(s), nxt = SIMS[i + 1];
-    app.appendChild(h('a', { class: 'back', href: '#/sims' }, ['← All simulations']));
+    var sbj = window.SUBJECTS.find(function (x) { return x.id === s.subject; });
+    app.appendChild(h('a', { class: 'back', href: sbj ? '#/subject/' + sbj.id : '#/sims' }, ['← ' + (sbj ? sbj.short : 'All simulations')]));
     app.appendChild(h('div', { class: 'page-head fade-in' }, [h('span', { class: 'eyebrow' }, [s.human + ' vs ' + s.computer + ' · ' + s.level + ' · ' + (i + 1) + '/' + SIMS.length]), h('h1', {}, [s.title]), h('p', { class: 'muted' }, [s.blurb])]));
     var stage = h('div', { class: 'card stage fade-in' });
     var met = h('div', { class: 'metaphor' }, [h('div', { class: 'mh' }, ['Human / everyday']), h('div', { class: 'mh' }, ['Computer'])]);
@@ -160,10 +206,12 @@
     if (window.__simCleanup) window.__simCleanup();
     app.innerHTML = '';
     var p = (location.hash.replace(/^#\/?/, '') || '').split('/');
-    var nav = p[0] === 'sim' ? 'sims' : (p[0] || 'home');
+    var nav = p[0] === 'sim' ? 'sims' : p[0] === 'subject' ? 'subjects' : (p[0] || 'home');
     document.querySelectorAll('[data-nav]').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === nav); });
     if (!p[0]) home();
     else if (p[0] === 'sims') sims();
+    else if (p[0] === 'subjects') subjects();
+    else if (p[0] === 'subject') subject(p[1]);
     else if (p[0] === 'sim') sim(p[1]);
     else if (p[0] === 'compare') compare(p[1]);
     else if (p[0] === 'theory') theory();
