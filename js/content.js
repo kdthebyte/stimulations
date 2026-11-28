@@ -1,18 +1,30 @@
 /* Simulation · all written content (subjects, simulation info, comparisons, theory) */
 
-/* Subjects. To add a new subject later: add it here with ready: true, then give its simulations,
-   comparisons and theory cards the same `subject` id. */
+/* Subjects. To add a new subject later: add it here with ready: true and its topics, then give its
+   simulations, comparisons and theory cards the same `subject` id and one of its `topic` ids. */
 window.SUBJECTS = [
-  { id: 'tech', icon: '💻', name: 'Computers, internet & cyber security', short: 'Tech & cyber', desc: 'How computers think, how the internet moves things around, and how we keep it all safe.', ready: true },
-  { id: 'body', icon: '🫀', name: 'The human body', short: 'Human body', desc: 'Your heart, brain and immune system, shown as pumps, networks and security teams.', ready: false },
-  { id: 'physics', icon: '🪐', name: 'Physics', short: 'Physics', desc: 'Gravity, light, sound and energy, through things you can push, drop and play with.', ready: false },
-  { id: 'biology', icon: '🌱', name: 'Biology', short: 'Biology', desc: 'Cells, DNA and how living things grow, explained as cities, recipes and factories.', ready: false }
+  {
+    id: 'computers', icon: '💻', name: 'Computers', long: 'Computers, networks & security', short: 'Computers',
+    desc: 'How a computer thinks, how the internet carries messages around the world, and how we keep it all safe.', ready: true,
+    topics: [
+      { id: 'basics', icon: '🧠', name: 'How computers work' },
+      { id: 'networks', icon: '🌐', name: 'Networks' },
+      { id: 'security', icon: '🛡️', name: 'Security' }
+    ]
+  },
+  {
+    id: 'mind', icon: '🧠', name: 'Mind & psychology', long: 'Mind & psychology', short: 'Mind',
+    desc: 'Why your brain notices what it notices, and the little tricks it plays on you every day.', ready: true,
+    topics: [{ id: 'attention', icon: '👁️', name: 'Attention & perception' }]
+  },
+  { id: 'body', icon: '🫀', name: 'The human body', long: 'The human body', short: 'Human body', desc: 'Your heart, brain and immune system, shown as pumps, networks and security teams.', ready: false, topics: [] },
+  { id: 'physics', icon: '🪐', name: 'Physics & the universe', long: 'Physics & the universe', short: 'Physics', desc: 'Gravity, light, stars and energy, through things you can push, drop and play with.', ready: false, topics: [] },
+  { id: 'biology', icon: '🌱', name: 'Biology', long: 'Biology', short: 'Biology', desc: 'Cells, DNA and how living things grow, explained as cities, recipes and factories.', ready: false, topics: [] }
 ];
-
 
 window.SIMS = [
   {
-    id: 'brain', subject: 'tech', human: '🧠', computer: '💻', level: 'Computer basics',
+    id: 'brain', subject: 'computers', human: '🧠', computer: '💻', topic: 'basics',
     title: 'Your brain vs the CPU',
     blurb: 'Watch how a thought travels from long-term memory to your attention, just like data goes from the disk to RAM to the CPU.',
     metaphor: [['Brain doing the thinking', 'CPU (processor)'], ['What you hold in mind right now', 'RAM (memory)'], ['Long-term memory / a notebook', 'Storage (SSD or hard disk)'], ['Forgetting when you fall asleep', 'RAM is wiped when power goes off']],
@@ -21,7 +33,7 @@ window.SIMS = [
     quiz: { q: 'You restart your laptop. What gets wiped?', opts: ['Files on the SSD', 'Everything in RAM', 'Your installed apps'], a: 1, why: 'RAM is like short-term memory: it needs power. Storage keeps your files after a restart.' }
   },
   {
-    id: 'manager', subject: 'tech', human: '👩‍💼', computer: '⚙️', level: 'Computer basics',
+    id: 'manager', subject: 'computers', human: '👩‍💼', computer: '⚙️', topic: 'basics',
     title: 'The OS is an office manager',
     blurb: 'Jobs pile up and the manager hands them to workers. That is how the operating system shares CPU cores between apps.',
     metaphor: [['Office manager', 'Operating system (Windows, Linux)'], ['Workers at desks', 'CPU cores'], ['Jobs waiting in a tray', 'Processes in the run queue'], ['"Drop that, this is urgent!"', 'Priority and interrupts']],
@@ -30,7 +42,7 @@ window.SIMS = [
     quiz: { q: 'What does a CPU core most closely match in the office?', opts: ['The manager', 'One worker at a desk', 'The filing cabinet'], a: 1, why: 'Each core is a worker. The OS (manager) decides who works on what.' }
   },
   {
-    id: 'internet', subject: 'tech', human: '✉️', computer: '🌍', level: 'Networking', visual: true,
+    id: 'internet', subject: 'computers', human: '✉️', computer: '🌍', topic: 'networks', visual: true,
     title: 'How the internet works',
     blurb: 'A picture story. Watch a web page get cut into packets, fly across the world by different roads, and click back together on your screen.',
     metaphor: [['Asking a library for a book', 'Requesting a web page'], ['Cutting a letter into numbered postcards', 'Packets'], ['Phonebook', 'DNS'], ['Post offices passing letters on', 'Routers'], ['Roads and sea routes', 'Cables and undersea cables'], ['A jigsaw with numbered pieces', 'Reassembling packets']],
@@ -39,7 +51,7 @@ window.SIMS = [
     quiz: { q: 'Why are web pages split into packets?', opts: ['To make them prettier', 'So small pieces can travel separately and be rebuilt', 'Because routers are small'], a: 1, why: 'Small numbered pieces can take any free road, be re-sent if lost, and be rebuilt in order.' }
   },
   {
-    id: 'address', subject: 'tech', human: '🏠', computer: '🌐', level: 'Networking',
+    id: 'address', subject: 'computers', human: '🏠', computer: '🌐', topic: 'networks',
     title: 'IP address & DNS: home address & phonebook',
     blurb: 'Type a website name and follow it as it is looked up in the "phonebook" (DNS) and delivered to the right "house" (IP address).',
     metaphor: [['Your home address', 'IP address (203.0.113.10)'], ['A person\'s name', 'Domain name (example.com)'], ['Phonebook / contacts app', 'DNS server'], ['Post office sorting letters', 'Router'], ['Flat number inside the building', 'Port number (443, 80, 22)']],
@@ -48,7 +60,7 @@ window.SIMS = [
     quiz: { q: 'What is DNS most like?', opts: ['A phonebook', 'A locked box', 'A security guard'], a: 0, why: 'DNS looks up a name and gives back a number (IP address), like a phonebook.' }
   },
   {
-    id: 'handshake', subject: 'tech', human: '📞', computer: '🤝', level: 'Networking',
+    id: 'handshake', subject: 'computers', human: '📞', computer: '🤝', topic: 'networks',
     title: 'TCP handshake: a phone call',
     blurb: 'TCP starts with "Hello? / Hi, can you hear me? / Yes!" UDP just shouts across the room. Compare them and drop some packets.',
     metaphor: [['"Hello, can you hear me?"', 'SYN'], ['"Yes, I can. Can you hear me?"', 'SYN-ACK'], ['"Yes! Let\'s talk."', 'ACK'], ['"Sorry, say that again?"', 'Retransmission'], ['Shouting announcements', 'UDP (no handshake)']],
@@ -57,7 +69,7 @@ window.SIMS = [
     quiz: { q: 'Which one checks that every message arrived?', opts: ['UDP', 'TCP', 'Both equally'], a: 1, why: 'TCP is the careful phone call. UDP shouts and hopes for the best.' }
   },
   {
-    id: 'firewall', subject: 'tech', human: '💂', computer: '🧱', level: 'Security',
+    id: 'firewall', subject: 'computers', human: '💂', computer: '🧱', topic: 'security',
     title: 'Firewall: the security guard',
     blurb: 'You write the guard\'s rule list. Visitors (packets) arrive at the gate and the guard lets them in or turns them away.',
     metaphor: [['Security guard at the gate', 'Firewall'], ['Guest list', 'Firewall rules (allow / deny)'], ['Which door the visitor wants', 'Port (80 web, 22 SSH, 3389 RDP)'], ['"Nobody gets in unless listed"', 'Default deny'], ['Visitor log book', 'Firewall logs']],
@@ -66,7 +78,7 @@ window.SIMS = [
     quiz: { q: 'What is "default deny"?', opts: ['Block only known bad visitors', 'Block everyone unless a rule allows them', 'Allow everyone'], a: 1, why: 'Like a guard with a guest list: if your name is not on it, you don\'t get in.' }
   },
   {
-    id: 'lockbox', subject: 'tech', human: '📦', computer: '🔐', level: 'Security',
+    id: 'lockbox', subject: 'computers', human: '📦', computer: '🔐', topic: 'security',
     title: 'Encryption: the locked box',
     blurb: 'Scramble a secret message with a shifting-letter code, then see how a padlock anyone can close (public key) but only you can open (private key) works.',
     metaphor: [['Message in a locked box', 'Encrypted data (ciphertext)'], ['The key to the box', 'Encryption key'], ['An open padlock you hand out', 'Public key'], ['The only key that opens it', 'Private key'], ['A wax seal on a letter', 'Digital signature']],
@@ -75,7 +87,7 @@ window.SIMS = [
     quiz: { q: 'Your friend wants to send you a secret. What do you give them?', opts: ['Your private key', 'Your public key (open padlock)', 'Your password'], a: 1, why: 'Anyone can snap your open padlock shut, but only your private key opens it.' }
   },
   {
-    id: 'password', subject: 'tech', human: '🔢', computer: '🔑', level: 'Security',
+    id: 'password', subject: 'computers', human: '🔢', computer: '🔑', topic: 'security',
     title: 'Passwords: the combination lock',
     blurb: 'Type a password and see how long a thief would take to try every combination. Each extra character adds more dials to the lock.',
     metaphor: [['Combination lock', 'Password'], ['Number of dials', 'Password length'], ['Digits on each dial', 'Character types (a-z, A-Z, 0-9, !@#)'], ['Trying every combo', 'Brute force attack'], ['Trying "1234" first', 'Dictionary attack']],
@@ -84,7 +96,7 @@ window.SIMS = [
     quiz: { q: 'Which is usually the strongest?', opts: ['P@ss1!', 'correct-horse-battery-staple', 'qwerty123'], a: 1, why: 'Length adds the most dials. Four random words are long and easy to remember.' }
   },
   {
-    id: 'conartist', subject: 'tech', human: '🎭', computer: '🎣', level: 'Security',
+    id: 'conartist', subject: 'computers', human: '🎭', computer: '🎣', topic: 'security',
     title: 'Phishing: the con artist',
     blurb: 'A con artist sent you an email. Click every suspicious part you can find before you trust it.',
     metaphor: [['Con artist in a fake uniform', 'Spoofed sender address'], ['"Act now or else!"', 'Urgency and fear'], ['A door that looks like the bank', 'Look-alike link / fake login page'], ['"Just sign here"', 'Malicious attachment or macro']],
@@ -93,7 +105,7 @@ window.SIMS = [
     quiz: { q: 'The email says "PayPal" but is from paypa1-support.co. This is…', opts: ['Fine, the name says PayPal', 'A look-alike domain, a red flag', 'A DNS server'], a: 1, why: 'The display name is easy to fake. The "1" instead of "l" is a classic trick.' }
   },
   {
-    id: 'outbreak', subject: 'tech', human: '🦠', computer: '🐛', level: 'Security',
+    id: 'outbreak', subject: 'computers', human: '🦠', computer: '🐛', topic: 'security',
     title: 'Malware: a virus in town',
     blurb: 'Release a worm into a town of computers. Change how many are patched (vaccinated) and watch how fast it spreads.',
     metaphor: [['A virus spreading person to person', 'Worm spreading machine to machine'], ['Vaccination', 'Patching / updates'], ['Immune system', 'Antivirus / EDR'], ['Quarantine', 'Isolating an infected host'], ['Patient zero', 'First infected machine']],
@@ -102,7 +114,7 @@ window.SIMS = [
     quiz: { q: 'What is patching most like?', opts: ['Vaccination', 'A phonebook', 'A con artist'], a: 0, why: 'A patch closes the hole before the virus arrives, like a vaccine.' }
   },
   {
-    id: 'triage', subject: 'tech', human: '🏥', computer: '🛡️', level: 'SOC',
+    id: 'triage', subject: 'computers', human: '🏥', computer: '🛡️', topic: 'security',
     title: 'SOC: the emergency room',
     blurb: 'You are the triage nurse. Alerts arrive like patients. Decide which are emergencies, which can wait and which are false alarms.',
     metaphor: [['Emergency room', 'Security Operations Centre (SOC)'], ['Triage nurse', 'SOC L1 analyst'], ['Patient symptoms', 'Alerts and logs (Wazuh, SIEM)'], ['Specialist doctor', 'L2 / incident responder'], ['Patient chart', 'Ticket / case notes']],
@@ -114,7 +126,7 @@ window.SIMS = [
 
 window.COMPARE = [
   {
-    id: 'body', subject: 'tech', title: 'Human body vs computer',
+    id: 'body', subject: 'computers', topic: 'basics', title: 'Human body vs computer',
     cols: ['Human', 'Computer', 'Why they match'],
     rows: [
       ['🧠 Brain', 'CPU', 'Does the thinking and makes decisions.'],
@@ -130,7 +142,7 @@ window.COMPARE = [
     ]
   },
   {
-    id: 'city', subject: 'tech', title: 'A city vs a network',
+    id: 'city', subject: 'computers', topic: 'networks', title: 'A city vs a network',
     cols: ['Everyday life', 'Networking', 'Why they match'],
     rows: [
       ['🏠 Home address', 'IP address', 'Tells others where to send things.'],
@@ -148,7 +160,7 @@ window.COMPARE = [
     ]
   },
   {
-    id: 'home', subject: 'tech', title: 'Home safety vs cyber security',
+    id: 'home', subject: 'computers', topic: 'security', title: 'Home safety vs cyber security',
     cols: ['Home & body', 'Cyber security', 'Why they match'],
     rows: [
       ['💂 Security guard', 'Firewall', 'Lets the right visitors in and blocks the rest.'],
@@ -169,7 +181,7 @@ window.COMPARE = [
     ]
   },
   {
-    id: 'tools', subject: 'tech', title: 'Your tools as people',
+    id: 'tools', subject: 'computers', topic: 'security', title: 'Your tools as people',
     cols: ['Person', 'Tool', 'What it does for you'],
     rows: [
       ['🗺️ Surveyor knocking on every door', 'Nmap', 'Finds which hosts are up and which ports are open.'],
@@ -185,63 +197,90 @@ window.COMPARE = [
 
 window.THEORY = [
   {
-    id: 'cia', subject: 'tech', icon: '🔺', title: 'The CIA triad',
+    id: 'binary', subject: 'computers', topic: 'basics', icon: '💡', title: 'Binary (a row of light switches)', widget: 'bits',
+    tl: 'Deep down, a computer only knows two things: on and off. Everything else is built from rows of switches.',
+    pic: '<b>Light switches:</b> one switch can say yes or no. Eight switches in a row (a <b>byte</b>) can make 256 different patterns, enough for every letter on your keyboard. Flip the switches below.',
+    more: 'IP addresses, colours, passwords and files are all just long rows of 1s and 0s. When you see hex like 0x41 in Wireshark, that is the same byte written in a shorter way (0x41 = 65 = the letter A).'
+  },
+  {
+    id: 'clientserver', subject: 'computers', topic: 'networks', icon: '🍽️', title: 'Client and server (a restaurant)',
+    tl: 'Most of the internet is one side asking (the client) and the other side answering (the server).',
+    pic: '<b>A restaurant:</b> you (the client) read the menu and order. The kitchen (the server) cooks and sends the dish back with the waiter (the network). Your browser is the customer, the website is the kitchen.',
+    more: 'Attackers often pretend to be a normal customer and order something strange, like a SQL injection. Web server logs are the kitchen\'s order book, so analysts read them to spot odd orders.'
+  },
+  {
+    id: 'cia', subject: 'computers', topic: 'security', icon: '🔺', title: 'The CIA triad',
     tl: 'Every security goal fits into three words: Confidentiality, Integrity and Availability.',
     pic: '<b>A bank vault:</b> only the right people see inside (confidentiality), nobody secretly changes the money (integrity), and you can get your money when you need it (availability).',
     more: 'Encryption protects confidentiality. Hashes and signatures protect integrity. Backups and DDoS protection protect availability. When you read an alert, ask: which of the three is under attack?'
   },
   {
-    id: 'osi', subject: 'tech', icon: '🥞', title: 'The OSI model (sending a letter)',
+    id: 'osi', subject: 'computers', topic: 'networks', icon: '🥞', title: 'The OSI model (sending a letter)',
     tl: 'Networking is split into 7 layers. Each one does one job, like the steps of sending a letter.',
     layers: [['7', 'Application', 'Writing the letter (HTTP, DNS)'], ['6', 'Presentation', 'Translating & sealing it (encryption)'], ['5', 'Session', 'Keeping the pen-pal chat going'], ['4', 'Transport', 'Numbered pages, tracked post (TCP / UDP)'], ['3', 'Network', 'City & street address (IP, routers)'], ['2', 'Data link', 'House to the local postbox (MAC, switch)'], ['1', 'Physical', 'The road, van and cables']],
     more: 'Memory trick from the bottom: "Please Do Not Throw Sausage Pizza Away". Firewalls mostly work at layers 3–4. Burp Suite works at layer 7.'
   },
   {
-    id: 'aaa', subject: 'tech', icon: '🪪', title: 'Authentication vs authorization',
+    id: 'aaa', subject: 'computers', topic: 'security', icon: '🪪', title: 'Authentication vs authorization',
     tl: 'Authentication = "Who are you?". Authorization = "What are you allowed to do?".',
     pic: '<b>At the airport:</b> showing your passport is authentication. Your boarding pass that only lets you onto one plane is authorization. CCTV recording where you went is accounting (logs).',
     more: 'Together they are called AAA. A lot of web bugs (like IDOR in your CTF practice) happen when a site checks who you are but forgets to check what you are allowed to see.'
   },
   {
-    id: 'depth', subject: 'tech', icon: '🏰', title: 'Defense in depth',
+    id: 'depth', subject: 'computers', topic: 'security', icon: '🏰', title: 'Defense in depth',
     tl: 'Never trust one lock. Stack many layers so one failure does not lose the castle.',
     pic: '<b>A castle:</b> moat (firewall), walls (network segmentation), gate guards (MFA), inner keep (encryption), watchtowers (SIEM), and soldiers inside (incident response).',
     more: 'Attackers only need one gap; defenders need layers so that a gap in one is covered by the next. This is why companies use a firewall AND antivirus AND a SIEM.'
   },
   {
-    id: 'least', subject: 'tech', icon: '🏨', title: 'Least privilege',
+    id: 'least', subject: 'computers', topic: 'security', icon: '🏨', title: 'Least privilege',
     tl: 'Give every person and program only the access it needs, and nothing more.',
     pic: '<b>A hotel key card:</b> it opens your room and the gym, not every room in the building. If you lose it, the damage is small.',
     more: 'If an attacker steals a normal user account, least privilege stops them from becoming the admin. "Privilege escalation" is the attacker trying to get a master key.'
   },
   {
-    id: 'threat', subject: 'tech', icon: '⚖️', title: 'Threat, vulnerability, risk',
+    id: 'threat', subject: 'computers', topic: 'security', icon: '⚖️', title: 'Threat, vulnerability, risk',
     tl: 'Risk = a threat using a vulnerability, times how bad the damage would be.',
     pic: '<b>Your house:</b> a burglar is the <b>threat</b>, an open window is the <b>vulnerability</b>, and losing your laptop is the <b>impact</b>. Risk is how likely and how bad that is.',
     more: 'Vulnerability scanners like OpenVAS find open windows. They rank them by CVSS score (0–10), which is a quick way to say how bad an open window is.'
   },
   {
-    id: 'ir', subject: 'tech', icon: '🚑', title: 'Incident response',
+    id: 'ir', subject: 'computers', topic: 'security', icon: '🚑', title: 'Incident response',
     tl: 'When something goes wrong, follow the steps, just like paramedics do.',
     layers: [['1', 'Prepare', 'Train, have a plan and a first-aid kit'], ['2', 'Identify', 'Is the patient really sick? (alert triage)'], ['3', 'Contain', 'Stop the bleeding (isolate the host)'], ['4', 'Eradicate', 'Remove the cause (delete malware)'], ['5', 'Recover', 'Get back to normal (restore backups)'], ['6', 'Lessons', 'What do we change so it won\'t happen again?']],
     more: 'This is based on the NIST / SANS process. As a SOC L1 you mostly work on step 2 and hand over to step 3.'
   },
   {
-    id: 'killchain', subject: 'tech', icon: '🦹', title: 'The attack chain (a burglary)',
+    id: 'killchain', subject: 'computers', topic: 'security', icon: '🦹', title: 'The attack chain (a burglary)',
     tl: 'Attacks happen in steps. Spot any step and you can stop the whole thing.',
     layers: [['1', 'Recon', 'Watching the house (Nmap, OSINT)'], ['2', 'Weaponise', 'Making a fake key'], ['3', 'Deliver', 'Posting it through the door (phishing email)'], ['4', 'Exploit', 'The key turns (vulnerability used)'], ['5', 'Install', 'Hiding a spare key (malware, persistence)'], ['6', 'Command', 'Phoning the boss (C2 traffic)'], ['7', 'Act', 'Stealing the jewels (data theft)']],
     more: 'This is the Lockheed Martin Cyber Kill Chain. MITRE ATT&CK is a much bigger, more detailed list of the same idea, and Wazuh alerts are tagged with ATT&CK IDs.'
   },
   {
-    id: 'hash', subject: 'tech', icon: '🫆', title: 'Hashing (a fingerprint)',
+    id: 'hash', subject: 'computers', topic: 'security', icon: '🫆', title: 'Hashing (a fingerprint)',
     tl: 'A hash is a fingerprint of data. Same file = same fingerprint. Change one letter and it is totally different.',
     pic: '<b>A fingerprint:</b> it identifies you, but nobody can rebuild your whole body from it. Hashes work one way only.',
     more: 'Websites store password hashes, not passwords. Analysts look up file hashes (SHA-256) on VirusTotal to see if a file is known malware.'
   },
   {
-    id: 'logs', subject: 'tech', icon: '📔', title: 'Logs (the diary)',
+    id: 'logs', subject: 'computers', topic: 'security', icon: '📔', title: 'Logs (the diary)',
     tl: 'Every system keeps a diary of what happened. Security is mostly reading diaries well.',
     pic: '<b>A building\'s visitor book:</b> who came, when, which door, and whether the guard said yes. Firewall, Windows and web server logs are the same.',
     more: 'A SIEM like Wazuh gathers all the diaries into one place and highlights strange entries. Attackers often try to delete logs, which itself is an alert.'
+  },
+  {
+    id: 'redcar', subject: 'mind', topic: 'attention', icon: '🚗', title: 'Red Car Theory', widget: 'redcar',
+    tl: 'You notice what you are looking for. The red cars were on the road all along. They only "appear" once your mind is told to look for them.',
+    pic: '<b>The $100 game:</b> imagine someone pays you $100 for every red car you see today. Suddenly red cars are everywhere. The number of red cars did not change. Your attention did. Try it on the road below.',
+    points: [
+      '<b>Red cars are opportunities.</b> A chat that leads to an introduction, a hobby that becomes a career, an idea on a menu. They were there before, unnoticed.',
+      '<b>Prime your scanner.</b> Tell your brain what to flag: write down your goals or say them out loud each morning.',
+      '<b>Keep a tally.</b> Noting each "sighting" trains you to notice faster, like a game.',
+      '<b>Stay open, not fixed.</b> Searching too narrowly or too anxiously makes you miss the surprises.',
+      '<b>Its roots:</b> the article links it to Maslow\'s "law of the instrument": when all you have is a hammer, everything looks like a nail. What you seek shapes what you find.'
+    ],
+    moreTitle: 'In real life and in security work',
+    more: 'The same brain trick cuts both ways. Once you learn what phishing looks like, you start spotting it everywhere, which is great. But after reading about a scary new attack, you may also "see" it in harmless logs. Psychologists call that side the frequency illusion (also known as the Baader-Meinhof phenomenon). So look on purpose, then check the evidence.',
+    source: { text: '"Red Car Theory" by Marcus Dickinson, Medium, 3 Oct 2023', url: 'https://medium.com/@marcus_78785/red-car-theory-8dde1136086e' }
   }
 ];
