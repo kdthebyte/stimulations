@@ -162,7 +162,7 @@
     var skip = el('button', 'intro-skip', 'Skip intro'); skip.type = 'button'; sec.appendChild(skip);
     var hero = el('div', 'intro-hero',
       '<span class="eyebrow">✦ Simulation</span>' +
-      '<h1>Explore <em>how</em><br> things work</h1>' +
+      '<h1>Know the <em>unknowns</em></h1>' +
       '<p class="lead">Watch ideas come alive. Visual simulations, everyday comparisons and simple theories that explain computers, the internet and more, for anyone, starting from zero.</p>' +
       '<div class="btns"><button type="button" class="btn primary" data-explore>Start exploring ↓</button><a class="btn" href="#/sim/internet">▶ How the internet works</a></div>' +
       '<button type="button" class="intro-replay">↺ Replay the big bang</button>');

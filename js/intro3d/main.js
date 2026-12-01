@@ -1,0 +1,550 @@
+/* Simulation · the realistic 3D opening.
+   Scroll to grow a glowing nucleus, two human hands reach in and touch it, it bursts into particles (the big bang),
+   the stars appear, "Know the unknowns", and then five real-looking scenes flow into each other through particles:
+   a laptop that comes apart and back together → a spiral galaxy → Earth and the internet → DNA → nerve cells. */
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { clamp, lerp, easeInOut, easeOut, smooth, glowTexture } from './common.js';
+import { Orb } from './orb.js';
+import { Hands } from './hands.js';
+import { Particles } from './particles.js';
+import { Space } from './space.js';
+import { Computer } from './computer.js';
+import { Galaxy } from './galaxy.js';
+import { Earth } from './earth.js';
+import { DNA } from './dna.js';
+import { Brain } from './brain.js';
+
+const BASE = new URL('../../', import.meta.url).href;
+const SEEN = 'sim-intro-seen';
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mobile = Math.min(screen.width, screen.height) < 700 || matchMedia('(pointer: coarse)').matches;
+
+const META = [
+  { key: 'computer', title: 'Computers', line: 'Screen, keyboard, CPU, memory, storage and battery. Watch a laptop come apart and click back together.', link: '#/subject/computers', linkText: 'Explore computers', hold: 10.6, dir: [0.05, 0.46, 1], fit: 1.0 },
+  { key: 'galaxy', title: 'The universe', line: 'A spiral galaxy like our Milky Way: hundreds of billions of stars, all turning around one centre.', link: '#/subject/physics', linkText: 'Coming soon', hold: 7.5, dir: [0, 0.3, 1], fit: 0.92 },
+  { key: 'earth', title: 'The internet', line: 'Data races between cities as pulses of light in undersea cables, crossing the planet in a fraction of a second.', link: '#/sim/internet', linkText: 'Watch the story', hold: 8.5, dir: [0, 0.12, 1], fit: 1.0 },
+  { key: 'dna', title: 'Life', line: 'DNA: a twisted ladder of four letters (A, T, G and C) that holds the instructions for every living thing.', link: '#/subject/biology', linkText: 'Coming soon', hold: 7, dir: [0, 0.08, 1], fit: 1.0 },
+  { key: 'brain', title: 'You', line: 'Your brain has about 86 billion nerve cells, passing tiny electrical signals to each other right now.', link: '#/subject/body', linkText: 'Coming soon', hold: 7.5, dir: [0.1, 0.2, 1], fit: 0.95 }
+];
+
+function seen() { try { return sessionStorage.getItem(SEEN) === '1'; } catch (e) { return false; } }
+function setSeen(v) { try { if (v) sessionStorage.setItem(SEEN, '1'); else sessionStorage.removeItem(SEEN); } catch (e) {} }
+function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+
+/* ---------- one shared engine (renderer, scenes, assets) for the whole visit ---------- */
+let E = null;
+async function engine() {
+  if (E) return E;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'intro-canvas';
+  canvas.setAttribute('aria-hidden', 'true');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance', alpha: false });
+  if (!renderer.capabilities.isWebGL2) throw new Error('webgl2');
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.setClearColor(0x000000, 1);
+  const scene = new THREE.Scene();
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.1;
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 600);
+  camera.position.set(0, 0.5, 6.2);
+
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.4, 1.2);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+
+  const N = mobile ? 9000 : 22000;
+  const space = new Space(mobile ? 3500 : 7000);
+  const orb = new Orb();
+  const hands = new Hands(); hands.iters = mobile ? 1 : 2;
+  const particles = new Particles(N);
+  const scenes = [new Computer(mobile), new Galaxy(mobile ? 24000 : 60000), new Earth(mobile), new DNA(mobile), new Brain(mobile)];
+  scene.add(space.group, orb.group, hands.group, particles.group);
+  scenes.forEach((s) => { s.root.visible = false; scene.add(s.root); });
+
+  /* lights for the scenes (the orb carries its own light) */
+  const key = new THREE.DirectionalLight(0xfff0e0, 0); key.position.set(4, 6, 5);
+  const fill = new THREE.DirectionalLight(0x9fb0ff, 0); fill.position.set(-6, 1.5, 2);
+  const rim = new THREE.DirectionalLight(0xb4c2ff, 0.7); rim.position.set(0, 3, -6);
+  scene.add(key, fill, rim);
+
+  /* big bang extras: a flash and a shock-wave ring */
+  const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(256, [[0, 'rgba(255,255,255,1)'], [0.12, 'rgba(255,250,240,0.8)'], [0.35, 'rgba(210,215,255,0.25)'], [1, 'rgba(160,170,255,0)']]), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+  flash.visible = false; scene.add(flash);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 128, 1), new THREE.ShaderMaterial({
+    uniforms: { uA: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float uA; varying vec2 vU; void main(){ gl_FragColor = vec4(vec3(0.75, 0.82, 1.0) * uA * 2.0, 1.0); }'
+  }));
+  ring.visible = false; scene.add(ring);
+
+  const assets = hands.load(BASE + 'assets/hands/');
+  E = { renderer, scene, camera, composer, bloom, space, orb, hands, particles, scenes, key, fill, rim, flash, ring, N, assets, canvas };
+  await assets;
+  return E;
+}
+
+/* ---------- the opening on the page ---------- */
+let current = null;
+export function unmount() { if (current) { current(); current = null; } }
+
+export async function mount(sec) {
+  unmount();
+  let alive = true;
+  const offs = [];
+  const on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); offs.push(() => t.removeEventListener(ev, fn, opt)); };
+  const first = !seen() && !reduce;
+
+  sec.innerHTML = '';
+  sec.className = 'intro intro3d' + (first ? ' stage' : ' lit');
+  const pre = el('div', 'intro-pre'); sec.appendChild(pre);
+  const hint = el('div', 'intro-hint', '<span>' + (mobile ? 'Swipe up or tap' : 'Scroll') + ' to wake the light</span><i aria-hidden="true"></i>'); sec.appendChild(hint);
+  const meter = el('div', 'intro-meter', '<i></i>'); sec.appendChild(meter);
+  const skip = el('button', 'intro-skip', 'Skip intro'); skip.type = 'button'; sec.appendChild(skip);
+  const title = el('div', 'intro-title', '<span>Know the <em>unknowns</em>.</span>'); sec.appendChild(title);
+  const flashEl = el('div', 'intro-flash'); sec.appendChild(flashEl);
+  const hero = el('div', 'intro-hero',
+    '<span class="eyebrow">✦ Simulation</span>' +
+    '<h1>Know the <em>unknowns</em></h1>' +
+    '<p class="lead">Realistic simulations that show how computers, the universe, life and your own mind really work. Everyday comparisons and simple theories, for anyone, starting from zero.</p>' +
+    '<div class="btns"><button type="button" class="btn primary" data-explore>Start exploring ↓</button><a class="btn" href="#/sim/internet">▶ How the internet works</a></div>' +
+    '<button type="button" class="intro-replay">↺ Replay the big bang</button>');
+  sec.appendChild(hero);
+  const cap = el('div', 'show-cap', '<div class="sc-num"></div><div class="sc-title"></div><div class="sc-line"></div><a class="sc-link"></a><div class="sc-dots"></div>');
+  sec.appendChild(cap);
+  const capNum = cap.querySelector('.sc-num'), capTitle = cap.querySelector('.sc-title'), capLine = cap.querySelector('.sc-line'), capLink = cap.querySelector('.sc-link'), capDots = cap.querySelector('.sc-dots');
+  const labelsBox = el('div', 'sc-labels'); sec.appendChild(labelsBox);
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const leaderSvg = document.createElementNS(SVGNS, 'svg'); leaderSvg.setAttribute('class', 'sc-leaders'); leaderSvg.setAttribute('aria-hidden', 'true'); labelsBox.appendChild(leaderSvg);
+  hero.querySelector('[data-explore]').addEventListener('click', () => { const t = document.getElementById('explore'); if (t) t.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); });
+  hero.querySelector('.intro-replay').addEventListener('click', () => { setSeen(false); window.scrollTo(0, 0); mount(sec); });
+
+  let eng;
+  try { eng = await engine(); } catch (err) { if (alive) { sec.innerHTML = ''; window.Intro3D.ok = false; window.dispatchEvent(new Event('intro3d-failed')); } return; }
+  if (!alive) return;
+  const { renderer, scene, camera, composer, bloom, space, orb, hands, particles, scenes, key, fill, rim, flash, ring, N, canvas } = eng;
+  sec.insertBefore(canvas, sec.firstChild);
+  const [computer, galaxy, earth] = scenes;
+  const labelEls = computer.labels.map((l) => { const s = el('span', '', '<b>' + l.title + '</b> ' + l.sub); labelsBox.appendChild(s); return s; });
+  const leaders = labelEls.map(() => { const line = document.createElementNS(SVGNS, 'line'), dot = document.createElementNS(SVGNS, 'circle'); dot.setAttribute('r', '2.5'); leaderSvg.appendChild(line); leaderSvg.appendChild(dot); return { line, dot }; });
+  META.forEach((m, j) => { const b = el('button'); b.type = 'button'; b.setAttribute('aria-label', 'Show ' + m.title); b.addEventListener('click', () => jump(j)); capDots.appendChild(b); });
+  earth.load(BASE + 'assets/earth/').catch(() => {});
+
+  /* ---- sizes, layout and camera framing ---- */
+  let W = 1, H = 1, PR = 1;
+  const baseFov = 35;
+  let lay = { sx: 0, sy: 0, availW: 1, availH: 1 };
+  function measure() {
+    if (W >= 900) return { sx: W * 0.2, sy: -H * 0.045, availW: W * 0.5, availH: H * 0.7 };
+    const bar = document.querySelector('.top'), top = (bar ? bar.offsetTop + bar.offsetHeight : 64) + 10;
+    const capTop = hero.offsetTop - cap.offsetHeight - 14;
+    const avail = Math.max(140, capTop - top);
+    sec.style.setProperty('--cap-top', capTop + 'px');
+    return { sx: 0, sy: top + avail / 2 - H / 2, availW: W * 0.9, availH: avail * 0.96 };
+  }
+  function resize() {
+    W = sec.clientWidth || innerWidth; H = sec.clientHeight || innerHeight;
+    PR = Math.min(window.devicePixelRatio || 1, mobile ? 1.6 : 1.5);
+    renderer.setPixelRatio(PR); renderer.setSize(W, H, false);
+    composer.setPixelRatio(PR); composer.setSize(W, H);
+    bloom.resolution.set(W * PR / 2, H * PR / 2);
+    lay = measure();
+    particles.setScale(H * PR, baseFov);
+    galaxy.setScale(H * PR, baseFov, PR);
+    if (reduce) renderStatic();
+  }
+  function setView(sx, sy) {
+    const fw = W + 2 * Math.abs(sx), fh = H + 2 * Math.abs(sy);
+    camera.aspect = fw / fh;
+    camera.fov = 2 * Math.atan(Math.tan(baseFov * Math.PI / 360) * fh / H) * 180 / Math.PI;
+    camera.setViewOffset(fw, fh, Math.abs(sx) - sx, Math.abs(sy) - sy, W, H);
+    camera.updateProjectionMatrix();
+  }
+  function fitDist(radius, fit) {
+    const t = Math.tan(baseFov * Math.PI / 360);
+    const th = Math.min(Math.atan(t * lay.availH / H), Math.atan(t * lay.availW / H));
+    return radius / Math.sin(th) * (fit || 1);
+  }
+  function scenePose(i) {
+    const m = META[i], s = scenes[i];
+    const d = new THREE.Vector3(...m.dir).normalize().multiplyScalar(fitDist(s.radius, m.fit));
+    return { pos: d, target: new THREE.Vector3(0, 0, 0) };
+  }
+  function preludePose() {
+    const asp = W / H, d = asp < 1 ? 6.2 / Math.max(0.55, asp) * 0.82 : 6.2;
+    return { pos: new THREE.Vector3(0, 0.55, d), target: new THREE.Vector3(0, 0, 0) };
+  }
+
+  /* ---- state ---- */
+  let phase = first ? 'idle' : 'show';
+  let p = 0, pS = 0, auto = false;
+  let tTouch = 0, tBang = 0;
+  let cur = -1, nxt = -1, trStart = 0, holdStart = 0, inTransition = false, queued = -1, fromCloud = false;
+  let debugHold = false, debugLocal = -1;
+  let camFrom = null, camTo = null, camT0 = 0, camDur = 1, viewFrom = { sx: 0, sy: 0 }, viewBlend = first ? 0 : 1;
+  const camPos = new THREE.Vector3(), camTgt = new THREE.Vector3();
+  let clock0 = performance.now() / 1000, last = clock0, running = false, visible = true, raf = 0;
+  const TR = { T0: 0, Ddis: 1.25, T1: 1.55, Dasm: 1.55, minTravel: 1.0 };
+  const identity = new THREE.Matrix4();
+
+  function lock(v) { document.documentElement.classList.toggle('intro-lock', v); document.body.classList.toggle('intro-active', v); }
+  function reveal() { sec.classList.remove('stage'); sec.classList.add('lit'); }
+  function updateCap(i) {
+    const m = META[i];
+    capNum.textContent = '0' + (i + 1) + ' / 0' + META.length; capTitle.textContent = m.title; capLine.textContent = m.line;
+    capLink.textContent = m.linkText + ' →'; capLink.href = m.link;
+    [].forEach.call(capDots.children, (b, j) => b.classList.toggle('on', j === i));
+    if (W < 900) lay = measure();
+  }
+  function setDis(s, v) { if (s.setDissolve) s.setDissolve(v); else s.dis.u.uDissolve.value = v; }
+  function nowS() { return performance.now() / 1000 - clock0; }
+
+  /* the cloud of dust left by the big bang (or a fresh one when the intro is skipped) */
+  function cloudSamples(fromBurst) {
+    const out = { pos: new Float32Array(N * 3), col: new Float32Array(N * 3), key: null };
+    const P = particles.gp.attributes, aB = P.aB.array, aR = P.aR.array, drift = particles.u.uDrift.value;
+    for (let i = 0; i < N; i++) {
+      if (fromBurst) {
+        const f = 1 + drift * (0.4 + aR[i * 4 + 3]);
+        out.pos[i * 3] = aB[i * 3] * f; out.pos[i * 3 + 1] = aB[i * 3 + 1] * f; out.pos[i * 3 + 2] = aB[i * 3 + 2] * f;
+        out.col[i * 3] = P.aCB.array[i * 3]; out.col[i * 3 + 1] = P.aCB.array[i * 3 + 1]; out.col[i * 3 + 2] = P.aCB.array[i * 3 + 2];
+      } else {
+        cloudPoint(out.pos, i);
+        const c = dustColor(); out.col[i * 3] = c[0]; out.col[i * 3 + 1] = c[1]; out.col[i * 3 + 2] = c[2];
+      }
+    }
+    return out;
+  }
+  /* where the dust settles after the bang: clumps and filaments (like the cosmic web) in a thin haze */
+  let web = null;
+  function cloudPoint(out, i) {
+    if (!web) {
+      web = [];
+      for (let c = 0; c < 46; c++) {
+        const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), r = 1.6 + 4.6 * Math.pow(Math.random(), 1.2);
+        const d = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+        web.push({ x: Math.cos(th) * s * r, y: u * r * 0.7, z: Math.sin(th) * s * r * 0.9, d, len: 0.4 + Math.random() * 1.3, w: 0.05 + Math.random() * 0.16 });
+      }
+    }
+    const g = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
+    if (Math.random() < 0.72) {
+      const c = web[(Math.random() * web.length) | 0], t = g() * c.len;
+      out[i * 3] = c.x + c.d.x * t + g() * c.w; out[i * 3 + 1] = c.y + c.d.y * t + g() * c.w; out[i * 3 + 2] = c.z + c.d.z * t + g() * c.w;
+    } else {
+      const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), r = 1.3 + 5.2 * Math.pow(Math.random(), 1.6);
+      out[i * 3] = Math.cos(th) * s * r; out[i * 3 + 1] = u * r * 0.72; out[i * 3 + 2] = Math.sin(th) * s * r * 0.9;
+    }
+  }
+  function dustColor() {
+    const k = Math.random(), b = 0.55 + 0.6 * Math.random();
+    const c = k < 0.5 ? [0.96, 0.94, 0.9] : k < 0.78 ? [0.72, 0.8, 1.0] : k < 0.92 ? [1.0, 0.8, 0.56] : [0.84, 0.66, 1.0];
+    return [c[0] * b, c[1] * b, c[2] * b];
+  }
+
+  /* start the move from scene `from` (index or -1 for the dust cloud) to scene `to` */
+  function go(to, now) {
+    const from = cur;
+    const B = scenes[to];
+    if (B.ready === false) { queued = to; return; }
+    inTransition = true; nxt = to; trStart = now; fromCloud = from < 0;
+    if (B.reset) B.reset();
+    B.root.updateMatrixWorld(true);
+    const A = from >= 0 ? scenes[from] : null;
+    if (A) A.root.updateMatrixWorld(true);
+    const sa = A ? A.samples(N) : cloudSamples(!!tBang && phase === 'show' && !skipped);
+    const sb = B.samples(N);
+    particles.set(sa, sb, {
+      now, matA: A ? A.anchor.matrixWorld : identity, matB: B.anchor.matrixWorld,
+      T0: TR.T0, Ddis: A ? TR.Ddis : 0.6, T1: A ? TR.T1 : 0.9, Dasm: TR.Dasm, minTravel: A ? TR.minTravel : 1.3,
+      showA: !A, swirl: A ? 0.55 : 0.35, trail: 0.045
+    });
+    setDis(B, 1.06); B.root.visible = true;
+    camFrom = { pos: camera.position.clone(), target: camTgt.clone() };
+    camTo = scenePose(to); camT0 = now; camDur = (A ? TR.T1 : 0.9) + TR.Dasm + 0.4;
+    viewFrom = { sx: lay.sx * viewBlend, sy: lay.sy * viewBlend };
+    updateCap(to);
+  }
+  function finishTransition(now) {
+    if (cur >= 0 && cur !== nxt) { scenes[cur].root.visible = false; setDis(scenes[cur], -0.06); }
+    cur = nxt; nxt = -1; inTransition = false; holdStart = now;
+    setDis(scenes[cur], -0.06);
+  }
+  function jump(j) {
+    if (phase !== 'show') return;
+    if (reduce) { cur = j; renderStatic(); updateCap(j); return; }
+    if (inTransition) { queued = j; return; }
+    if (j !== cur) go(j, nowS());
+  }
+
+  /* ---- input during the prelude ---- */
+  function addP(dp) { if (phase !== 'idle') return; p = clamp(p + dp, 0, 1); if (dp > 0) hint.classList.remove('on'); }
+  function startAuto() { if (phase === 'idle') { auto = true; hint.classList.remove('on'); } }
+  let skipped = false;
+  function skipIntro() {
+    if (phase === 'show') return;
+    skipped = true; setSeen(true); lock(false); reveal(); hint.classList.remove('on');
+    phase = 'show'; hands.group.visible = false; orb.group.visible = false;
+    go(0, nowS());
+  }
+  if (first) {
+    lock(true);
+    let ty = null;
+    on(window, 'wheel', (e) => { if (document.documentElement.classList.contains('intro-lock')) { e.preventDefault(); addP(e.deltaY * (e.deltaMode === 1 ? 33 : 1) / 1500); } }, { passive: false });
+    on(window, 'touchstart', (e) => { ty = e.touches[0].clientY; }, { passive: true });
+    on(window, 'touchmove', (e) => { if (document.documentElement.classList.contains('intro-lock')) { e.preventDefault(); if (ty != null) { const y = e.touches[0].clientY; addP((ty - y) / 520); ty = y; } } }, { passive: false });
+    on(window, 'keydown', (e) => {
+      if (!document.documentElement.classList.contains('intro-lock')) return;
+      if (['ArrowDown', 'PageDown', ' ', 'Spacebar'].indexOf(e.key) >= 0) { e.preventDefault(); addP(0.12); }
+      else if (['ArrowUp', 'PageUp'].indexOf(e.key) >= 0) { e.preventDefault(); addP(-0.12); }
+      else if (e.key === 'Enter') { e.preventDefault(); startAuto(); }
+    });
+    on(sec, 'click', (e) => { if (e.target.closest && e.target.closest('button, a')) return; startAuto(); });
+    skip.addEventListener('click', skipIntro);
+    setTimeout(() => { if (alive && phase === 'idle' && p < 0.02) hint.classList.add('on'); }, 1400);
+  } else {
+    lock(false);
+    hands.group.visible = false; orb.group.visible = false;
+  }
+
+  /* ---- per-frame ---- */
+  function frame() {
+    if (!alive) return;
+    const tAbs = performance.now() / 1000, dt = Math.min(0.05, tAbs - last); last = tAbs;
+    const now = tAbs - clock0;
+    step(now, dt);
+    composer.render();
+    if (pre.parentNode) pre.remove();
+    if (visible) raf = requestAnimationFrame(frame); else running = false;
+  }
+  function run() { if (running || !alive || reduce) return; running = true; last = performance.now() / 1000; raf = requestAnimationFrame(frame); }
+
+  function step(now, dt) {
+    const dark = 1;
+    let reveal3 = 0;
+    /* prelude: the nucleus grows with your scroll, the hands come in */
+    if (phase === 'idle' || phase === 'touch' || phase === 'bang') {
+      if (phase === 'idle') {
+        if (auto) p = Math.min(1, p + dt / 3.4);
+        pS += (p - pS) * (1 - Math.pow(0.0015, dt));
+        meter.firstChild.style.transform = 'scaleY(' + pS.toFixed(3) + ')';
+        meter.classList.toggle('on', pS > 0.01);
+        if (pS > 0.985 && p >= 1) { phase = 'touch'; tTouch = now; meter.classList.remove('on'); skip.classList.add('gone'); }
+      }
+      const pose = preludePose();
+      camera.position.copy(pose.pos); camTgt.copy(pose.target); camera.lookAt(camTgt);
+      setView(0, 0);
+      const asp = W / H, halfW = Math.tan(baseFov * Math.PI / 360) * pose.pos.z * asp;
+      const Rf = Math.min(0.66, halfW * 0.3);
+      const g = easeInOut(clamp(pS / 0.78, 0, 1));
+      let R = lerp(0.03, Rf, g), energy = 1 + 0.25 * Math.sin(now * 2.3) * (1 - g);
+      const angle = asp < 0.9 ? 0.85 : asp < 1.2 ? 0.4 : 0.06;
+      const handScale = Math.min(2.0, Math.max(1.25, halfW * 0.95));
+      const enter = easeOut(clamp((pS - 0.38) / 0.62, 0, 1));
+      let gap = lerp(halfW * 1.25 + handScale * 1.2, 0.012, enter), pull = 0, fade = 1, sss = smooth((pS - 0.6) / 0.4);
+      if (phase === 'touch') {
+        const k = clamp((now - tTouch) / 0.95, 0, 1);
+        orb.touch(now - tTouch, new THREE.Vector3(1, 0.1, 0.2), new THREE.Vector3(-1, -0.1, 0.2));
+        energy = 1 + 1.4 * k * k; R = Rf * (1 + 0.06 * Math.sin(k * 30) * k); sss = 1 + k;
+        if (k >= 1) bang(now);
+      }
+      if (phase === 'bang') {
+        const k = now - tBang;
+        pull = easeOut(clamp(k / 1.6, 0, 1)) * (halfW + 1.2); fade = clamp(1 - k / 1.1, 0, 1); sss = 0;
+        orb.group.visible = false;
+        const fk = clamp(k / 0.9, 0, 1);
+        flash.visible = fk < 1; flash.scale.setScalar(lerp(1.5, 26, easeOut(fk))); flash.material.opacity = (1 - fk) * 1.3;
+        const rk = clamp(k / 1.5, 0, 1);
+        ring.visible = rk < 1; ring.scale.setScalar(lerp(0.4, 11, easeOut(rk))); ring.material.uniforms.uA.value = (1 - rk) * 0.9; ring.lookAt(camera.position);
+        bloom.strength = lerp(1.5, 0.42, clamp(k / 1.6, 0, 1));
+        reveal3 = smooth((k - 0.25) / 2.2);
+        particles.u.uDrift.value += dt * 0.035;
+        if (k > 0.7 && !title.classList.contains('on')) title.classList.add('on');
+        if (k > 3.1) startShowFromBang(now);
+      } else {
+        bloom.strength = 0.3 + 0.25 * (energy - 1); bloom.radius = 0.45; bloom.threshold = 1.0;
+      }
+      orb.update(now, R, energy, clamp(1 - g * 1.4, 0, 1), camera);
+      hands.group.visible = enter > 0.001 && fade > 0.001;
+      hands.place(new THREE.Vector3(0, 0, 0), R, gap, handScale, now, angle, pull);
+      hands.light(new THREE.Vector3(0, 0, 0), R, sss * energy, fade);
+      key.intensity = 0; fill.intensity = 0.04; rim.intensity = 0.55;
+      scene.environmentIntensity = 0.06;
+      space.update(now, reveal3, camera, PR);
+      particles.update(now);
+      return;
+    }
+
+    /* the show: five scenes connected by particles */
+    reveal3 = 1;
+    if (tBang && now - tBang < 6) {
+      const k = now - tBang;
+      reveal3 = smooth((k - 0.25) / 2.2);
+      flash.visible = false; ring.visible = false;
+    }
+    if (cur < 0 && !inTransition) go(0, now);
+    if (inTransition) {
+      const t = now - trStart, A = cur >= 0 ? scenes[cur] : null, B = scenes[nxt];
+      if (A) setDis(A, lerp(-0.06, 1.06, clamp((t - TR.T0) / TR.Ddis, 0, 1)));
+      const t1 = A ? TR.T1 : 0.9;
+      setDis(B, lerp(1.06, -0.06, clamp((t - t1) / TR.Dasm, 0, 1)));
+      if (A && t > TR.T0 + TR.Ddis + 0.05) { A.root.visible = false; }
+      if (t > t1 + TR.Dasm + 0.05) finishTransition(now);
+    } else if (cur >= 0) {
+      const local = now - holdStart;
+      if (local > META[cur].hold && !debugHold) {
+        const to = queued >= 0 ? queued : (cur + 1) % scenes.length;
+        queued = -1;
+        if (scenes[to].ready === false) { if (local > META[cur].hold + 6) go((to + 1) % scenes.length, now); }
+        else go(to, now);
+      } else if (queued >= 0 && queued !== cur) { const q = queued; queued = -1; go(q, now); }
+    }
+    /* animate visible scenes */
+    scenes.forEach((s, i) => {
+      if (!s.root.visible) return;
+      const assembling = inTransition && i === nxt;
+      const leaving = inTransition && i === cur;
+      const local = i === cur && !inTransition ? (debugLocal >= 0 ? debugLocal : now - holdStart) : -1;
+      if (s === galaxy) s.update(now, dt, local, assembling || leaving);
+      else if (s === computer) { const x = s.update(now, dt, local); labelsOn(i === cur && !inTransition && x > 0.82); }
+      else s.update(now, dt, local);
+      s.root.updateMatrixWorld(true);
+      if (s.dis && s.dis.u.uInvRoot) s.dis.u.uInvRoot.value.copy(s.anchor.matrixWorld).invert();
+    });
+    if (!(cur === 0 && !inTransition)) labelsOn(false);
+    /* camera */
+    if (camTo) {
+      const k = easeInOut((now - camT0) / camDur);
+      camPos.lerpVectors(camFrom.pos, camTo.pos, k); camTgt.lerpVectors(camFrom.target, camTo.target, k);
+      const vb = viewBlend < 1 ? (viewBlend = Math.min(1, viewBlend + dt / 2.2)) : 1;
+      setView(lerp(viewFrom.sx, lay.sx, easeInOut(vb)), lerp(viewFrom.sy, lay.sy, easeInOut(vb)));
+      const sway = new THREE.Vector3(Math.sin(now * 0.11) * 0.25, Math.sin(now * 0.07) * 0.12, 0);
+      const zf = cur === 0 && !inTransition ? 1 + 0.26 * computer.x : 1;
+      camera.position.copy(camTgt).addScaledVector(camPos.sub(camTgt), zf).add(sway);
+      camera.lookAt(camTgt);
+    }
+    /* lights ease in for the realistic scenes */
+    const li = smooth(reveal3);
+    key.intensity = 2.1 * li; fill.intensity = 0.75 * li; rim.intensity = 0.55 + 0.55 * li;
+    scene.environmentIntensity = lerp(0.06, 0.5, li);
+    if (!(tBang && now - tBang < 2)) { bloom.strength = 0.42; bloom.radius = 0.4; bloom.threshold = 1.2; }
+    space.update(now, reveal3, camera, PR);
+    particles.update(now);
+    if (labelsShown) placeLabels();
+  }
+
+  function bang(now) {
+    phase = 'bang'; tBang = now; setSeen(true);
+    const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), key0 = new Float32Array(N);
+    const bpos = new Float32Array(N * 3), bcol = new Float32Array(N * 3);
+    const R = orb.radius;
+    for (let i = 0; i < N; i++) {
+      const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u), r0 = Math.cbrt(Math.random()) * R;
+      pos[i * 3] = Math.cos(th) * s * r0; pos[i * 3 + 1] = u * r0; pos[i * 3 + 2] = Math.sin(th) * s * r0;
+      col[i * 3] = 1.6; col[i * 3 + 1] = 1.5; col[i * 3 + 2] = 1.4; key0[i] = Math.random();
+      cloudPoint(bpos, i);
+      const c = dustColor(); bcol[i * 3] = c[0]; bcol[i * 3 + 1] = c[1]; bcol[i * 3 + 2] = c[2];
+    }
+    particles.set({ pos, col, key: key0 }, { pos: bpos, col: bcol, key: null }, { now, matA: identity, matB: identity, T0: 0, Ddis: 0.06, T1: 0, Dasm: 0, minTravel: 2.4, mode: 'burst', holdB: true, showA: false, heat: 1, trail: 0.07 });
+    particles.u.uDrift.value = 0;
+    flashEl.classList.add('on'); setTimeout(() => flashEl.classList.remove('on'), 60);
+    setTimeout(() => { if (alive) { lock(false); } }, 900);
+  }
+  function startShowFromBang(now) {
+    phase = 'show';
+    reveal();
+    title.classList.remove('on');
+    hands.group.visible = false;
+    go(0, now);
+  }
+
+  /* labels for the laptop parts */
+  let labelsShown = false;
+  function labelsOn(v) { if (v !== labelsShown) { labelsShown = v; labelsBox.classList.toggle('on', v); } }
+  const lv = new THREE.Vector3();
+  const lsize = [];
+  function placeLabels() {
+    const items = computer.labels.map((l, i) => {
+      l.o.getWorldPosition(lv); lv.project(camera);
+      const ax = (lv.x * 0.5 + 0.5) * W, ay = (-lv.y * 0.5 + 0.5) * H;
+      if (!lsize[i] || !lsize[i][0]) lsize[i] = [labelEls[i].offsetWidth, labelEls[i].offsetHeight];
+      const w = lsize[i][0] || 120, h = lsize[i][1] || 22;
+      return { i, ax, ay, w, h, x: ax, y: ay - 26 - h / 2 };
+    });
+    /* nudge labels apart so none of them overlap */
+    for (let pass = 0; pass < 10; pass++) {
+      items.sort((a, b) => a.y - b.y);
+      for (let a = 0; a < items.length; a++) for (let b = a + 1; b < items.length; b++) {
+        const A = items[a], B = items[b];
+        const ox = (A.w + B.w) / 2 + 10 - Math.abs(A.x - B.x), oy = (A.h + B.h) / 2 + 5 - (B.y - A.y);
+        if (ox > 0 && oy > 0) { A.y -= oy / 2; B.y += oy / 2; }
+      }
+    }
+    const top = W < 900 ? 70 : 84;
+    items.forEach((it) => {
+      const x = clamp(it.x, it.w / 2 + 8, W - it.w / 2 - 8), y = clamp(it.y, top + it.h / 2, H - it.h / 2 - 8);
+      labelEls[it.i].style.transform = 'translate(' + (x - it.w / 2).toFixed(0) + 'px,' + (y - it.h / 2).toFixed(0) + 'px)';
+      const ey = y < it.ay ? y + it.h / 2 : y - it.h / 2, L = leaders[it.i];
+      L.line.setAttribute('x1', it.ax.toFixed(1)); L.line.setAttribute('y1', it.ay.toFixed(1)); L.line.setAttribute('x2', x.toFixed(1)); L.line.setAttribute('y2', ey.toFixed(1));
+      L.dot.setAttribute('cx', it.ax.toFixed(1)); L.dot.setAttribute('cy', it.ay.toFixed(1));
+    });
+  }
+
+  function renderStatic() {
+    if (!W) return;
+    phase = 'show'; reveal();
+    const i = cur < 0 ? 0 : cur;
+    cur = i;
+    scenes.forEach((s, k) => { s.root.visible = k === i; setDis(s, -0.06); });
+    if (scenes[i].ready === false) { scenes[i].root.visible = false; }
+    hands.group.visible = false; orb.group.visible = false; particles.stop();
+    const pose = scenePose(i);
+    camera.position.copy(pose.pos); camTgt.copy(pose.target); camera.lookAt(camTgt);
+    setView(lay.sx, lay.sy);
+    key.intensity = 2.1; fill.intensity = 0.75; rim.intensity = 1.1; scene.environmentIntensity = 0.5;
+    bloom.strength = 0.42; bloom.radius = 0.4; bloom.threshold = 1.2;
+    scenes.forEach((s) => { s.root.updateMatrixWorld(true); if (s.dis && s.dis.u.uInvRoot) s.dis.u.uInvRoot.value.copy(s.anchor.matrixWorld).invert(); });
+    space.update(0, 1, camera, PR);
+    composer.render();
+    if (pre.parentNode) pre.remove();
+  }
+
+  /* ---- wiring ---- */
+  resize();
+  on(window, 'resize', resize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (alive) resize(); });
+  if (!first) { reveal(); }
+  updateCap(0);
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((en) => {
+    const e0 = en[en.length - 1];
+    visible = e0.isIntersecting;
+    document.documentElement.classList.toggle('intro-full', e0.intersectionRatio > 0.97);
+    if (visible) run();
+  }, { threshold: [0, 0.97, 1] }) : null;
+  if (io) io.observe(sec);
+  if (/[?&]debug\b/.test(location.search)) window.__intro = { skip: () => skipIntro(), jump: (j) => jump(j), hold: (v) => { debugHold = !!v; }, local: (v) => { debugLocal = v; }, state: () => ({ phase, cur, nxt, inTransition }) };
+  const onScroll = () => { document.body.classList.toggle('over-intro', window.scrollY < sec.offsetHeight - 70); };
+  on(window, 'scroll', onScroll, { passive: true }); onScroll();
+  on(document, 'visibilitychange', () => { if (document.hidden) visible = false; else { visible = true; run(); } });
+  if (reduce) { renderStatic(); }
+  else run();
+
+  current = () => {
+    alive = false; cancelAnimationFrame(raf); offs.forEach((f) => f());
+    if (io) io.disconnect(); lock(false);
+    document.documentElement.classList.remove('intro-full'); document.body.classList.remove('over-intro');
+    scenes.forEach((s) => { s.root.visible = false; });
+    particles.stop();
+    if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+  };
+}
+
+window.Intro3D = { ok: true, mount, unmount };
+window.dispatchEvent(new Event('intro3d-ready'));

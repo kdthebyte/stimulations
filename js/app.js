@@ -59,10 +59,31 @@
   function firstWith(countFn) { var s = SUBJ.find(function (x) { return countFn(x.id); }); return s ? s.id : SUBJ[0].id; }
 
   /* ---------- pages ---------- */
+  /* the opening: the realistic 3D version (js/intro3d) when the browser can run it, the simple drawn one otherwise */
+  var introState = 'idle';
+  function onHome() { return !(location.hash.replace(/^#\/?/, '')); }
+  function mountIntro() {
+    var I3 = window.Intro3D;
+    if (I3 && I3.ok) { I3.mount(introEl); return; }
+    if ((I3 && !I3.ok) || introState === 'failed') { window.Intro.mount(introEl); return; }
+    if (introState === 'loading') return;
+    var gl2 = false; try { gl2 = !!document.createElement('canvas').getContext('webgl2'); } catch (e) {}
+    if (!gl2 || !(window.HTMLScriptElement && 'noModule' in HTMLScriptElement.prototype)) { introState = 'failed'; window.Intro.mount(introEl); return; }
+    introState = 'loading';
+    introEl.className = 'intro intro3d stage'; introEl.innerHTML = '<div class="intro-pre"></div>';
+    var s = document.createElement('script'); s.type = 'module'; s.src = 'js/intro3d/main.js';
+    var timer = setTimeout(fail, 20000);
+    function fail() { clearTimeout(timer); if (introState === 'loading') { introState = 'failed'; if (onHome()) window.Intro.mount(introEl); } }
+    s.onerror = fail;
+    window.addEventListener('intro3d-ready', function () { clearTimeout(timer); introState = 'ready'; if (onHome()) window.Intro3D.mount(introEl); }, { once: true });
+    document.head.appendChild(s);
+  }
+  window.addEventListener('intro3d-failed', function () { introState = 'failed'; if (window.Intro3D) window.Intro3D.ok = false; if (onHome()) window.Intro.mount(introEl); });
+
   function home() {
     introEl.hidden = false;
     app.classList.add('after-intro');
-    window.Intro.mount(introEl);
+    mountIntro();
 
     var ex = h('section', { class: 'home-sec', id: 'explore' }, [
       h('div', { class: 'page-head' }, [h('span', { class: 'eyebrow' }, ['🪐 Explore']), h('h2', {}, ['Choose a world to explore']), h('p', { class: 'muted' }, ['Every subject comes with simulations to play with, comparisons to everyday life, and short theories with pictures.'])]),
@@ -92,7 +113,7 @@
 
     app.appendChild(h('div', { class: 'grid home-sec' }, [
       h('a', { class: 'card sim-card', href: '#/compare' }, [h('div', { class: 'emoji' }, ['⚖️']), h('h3', {}, ['Comparisons']), h('p', {}, ['Human body vs computer, a city vs a network, home safety vs cyber security, and your tools as people.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [COMPARE.reduce(function (n, c) { return n + c.rows.length; }, 0) + ' comparisons'])])]),
-      h('a', { class: 'card sim-card', href: '#/theory' }, [h('div', { class: 'emoji' }, ['📜']), h('h3', {}, ['Theories in plain words']), h('p', {}, ['From the CIA triad to Red Car Theory, each big idea with an everyday picture.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [THEORY.length + ' short explainers'])])])
+      h('a', { class: 'card sim-card', href: '#/theory' }, [h('div', { class: 'emoji' }, ['📜']), h('h3', {}, ['Theories in plain words']), h('p', {}, ['From the CIA triad to Red Car and Burnt Toast Theory, each big idea with an everyday picture.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [THEORY.length + ' short explainers'])])])
     ]));
   }
 
@@ -234,11 +255,13 @@
     if (t.pic) kids.push(h('div', { class: 'pic', html: t.pic }));
     if (t.widget === 'bits') kids.push(bitsWidget());
     if (t.widget === 'redcar') kids.push(redcarWidget());
+    if (t.widget === 'toast') kids.push(toastWidget());
     if (t.layers) kids.push(h('div', { class: 'layers' }, t.layers.map(function (l) { return h('div', {}, [h('b', {}, [l[0]]), h('span', {}, [l[1]]), h('span', { class: 'muted' }, [l[2]])]); })));
     if (t.points) kids.push(h('ul', { class: 'points' }, t.points.map(function (p) { return h('li', { html: p }); })));
-    kids.push(h('details', { class: 'more' }, [h('summary', {}, [t.moreTitle || 'In real security work']), h('p', {}, [t.more])]));
+    var dAttrs = { class: 'more' }; if (t.moreOpen) dAttrs.open = '';
+    kids.push(h('details', dAttrs, [h('summary', {}, [t.moreTitle || 'In real security work']), h('p', {}, [t.more])]));
     if (t.source) kids.push(h('p', { class: 'source', html: 'Source and credit: <a href="' + esc(t.source.url) + '" target="_blank" rel="noopener noreferrer">' + esc(t.source.text) + '</a>' }));
-    return h('div', { class: 'card theory fade-in' + (t.widget === 'redcar' ? ' wide' : ''), id: 't-' + t.id, style: 'animation-delay:' + (i * 40) + 'ms' }, kids);
+    return h('div', { class: 'card theory fade-in' + (t.widget === 'redcar' || t.widget === 'toast' ? ' wide' : ''), id: 't-' + t.id, style: 'animation-delay:' + (i * 40) + 'ms' }, kids);
   }
 
   function bitsWidget() {
@@ -320,6 +343,158 @@
     return wrap;
   }
 
+  /* Burnt Toast Theory: the toast burns, then two timelines run side by side (the imagined one and the real one) */
+  function toastWidget() {
+    var wrap = h('div', { class: 'toastw' });
+    var cv = h('canvas', { class: 'tw-canvas', role: 'img', 'aria-label': 'A toaster burns a slice of toast. Then two timelines run side by side: an imagined one where you leave on time and a car runs a red light just as you reach the crossing, and the real one where you leave three minutes late and the road is clear.' });
+    var btn = h('button', { class: 'btn sm primary', type: 'button' }, ['🍞 Make toast']);
+    var note = h('p', { class: 'tw-note', 'aria-live': 'polite' });
+    wrap.appendChild(cv); wrap.appendChild(h('div', { class: 'tw-row' }, [btn, note]));
+    var ctx = cv.getContext('2d'), DPR = Math.min(window.devicePixelRatio || 1, 2), W = 0, H = 230, narrow = false;
+    var start = -1, stage = -1, END = 9.2;
+    var MSG = [
+      'Press the button and watch what one burnt slice might change.',
+      'The toast is starting to burn…',
+      'Burnt! You make another slice and leave <b>3 minutes late</b>.',
+      'Two timelines start: the one you live, and the one you will never see.',
+      'In the imagined timeline, a car runs the red light just as you reach the crossing.',
+      'In your real timeline, that car is long gone. The road is clear.',
+      'Did the burnt toast save you? <b>Maybe. Nobody can know.</b> That is the point: it is a kinder way to see a small mishap.'
+    ];
+    function stageAt(x) { return x < 0 ? 0 : x < 1.9 ? 1 : x < 2.6 ? 2 : x < 4.95 ? 3 : x < 6.15 ? 4 : x < 8.4 ? 5 : 6; }
+    function setStage(k) { if (k === stage) return; stage = k; note.innerHTML = MSG[k]; btn.textContent = k === 0 ? '🍞 Make toast' : '↺ Burn another slice'; }
+    btn.addEventListener('click', function () { start = performance.now() / 1000; if (reduce) { start -= END; paint(); } });
+    function size() {
+      W = cv.clientWidth || 600; narrow = W < 540; H = narrow ? 300 : 230;
+      cv.style.height = H + 'px';
+      cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    function rr(x, y, w, hh, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + hh, r); ctx.arcTo(x + w, y + hh, x, y + hh, r); ctx.arcTo(x, y + hh, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+    function mix(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
+    function rgb(c, a) { return 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + (a == null ? 1 : a) + ')'; }
+    function cl(v) { return Math.max(0, Math.min(1, v)); }
+    function ease(v) { v = cl(v); return v * v * (3 - 2 * v); }
+    var EMO = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+    function toaster(cx, cy, k, x, dark) {
+      var w = 124 * k, hh = 76 * k, top = cy - hh / 2, slotY = top + 9 * k;
+      var brown = x < 0 ? 0 : cl(x / 1.9), lift = x < 1.9 ? 0 : ease((x - 1.9) / 0.3);
+      var raw = [236, 207, 150], gold = [205, 140, 62], burnt = [58, 36, 24];
+      var c = brown < 0.5 ? mix(raw, gold, brown * 2) : mix(gold, burnt, (brown - 0.5) * 2);
+      /* the slice: hidden in the slot, then it pops up */
+      var sw = 64 * k, sh = 66 * k, sx = cx - sw / 2, sy = slotY - 15 * k - lift * 40 * k;
+      ctx.fillStyle = rgb(mix(c, [30, 18, 10], 0.35)); rr(sx, sy, sw, sh, 14 * k); ctx.fill();
+      ctx.fillStyle = rgb(c); rr(sx + 4 * k, sy + 4 * k, sw - 8 * k, sh - 8 * k, 11 * k); ctx.fill();
+      if (brown > 0.75) { ctx.fillStyle = 'rgba(20,10,5,' + (0.5 * (brown - 0.75) * 4) + ')'; for (var i = 0; i < 7; i++) { ctx.beginPath(); ctx.arc(sx + sw * (0.25 + 0.5 * ((i * 37) % 10) / 10), sy + 10 * k + (i * 13 % 30) * k * 0.8, (2 + i % 3) * k, 0, 7); ctx.fill(); } }
+      /* glow inside the slot while it toasts */
+      if (x > 0 && x < 2.1) {
+        var gl = ctx.createRadialGradient(cx, slotY, 2, cx, slotY, 60 * k);
+        gl.addColorStop(0, 'rgba(255,140,40,' + (0.55 * Math.min(1, x * 2) * (x < 1.9 ? 1 : (2.1 - x) * 5)) + ')'); gl.addColorStop(1, 'rgba(255,120,30,0)');
+        ctx.fillStyle = gl; ctx.fillRect(cx - 70 * k, slotY - 60 * k, 140 * k, 120 * k);
+      }
+      /* the toaster body (brushed metal) */
+      var g = ctx.createLinearGradient(0, top, 0, top + hh);
+      if (dark) { g.addColorStop(0, '#8b92a4'); g.addColorStop(0.45, '#5b6273'); g.addColorStop(1, '#30343f'); }
+      else { g.addColorStop(0, '#f4f6fa'); g.addColorStop(0.45, '#c9ced8'); g.addColorStop(1, '#8e95a3'); }
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 14 * k; ctx.shadowOffsetY = 6 * k;
+      ctx.fillStyle = g; rr(cx - w / 2, top, w, hh, 18 * k); ctx.fill(); ctx.restore();
+      ctx.fillStyle = 'rgba(255,255,255,.35)'; rr(cx - w / 2 + 10 * k, top + 5 * k, w - 20 * k, 4 * k, 2 * k); ctx.fill();
+      ctx.fillStyle = dark ? '#121318' : '#2b2e36'; rr(cx - 36 * k, slotY - 3 * k, 72 * k, 7 * k, 3.5 * k); ctx.fill();
+      ctx.fillStyle = dark ? '#2a2d36' : '#5c6270'; rr(cx + w / 2 - 2 * k, top + (x > 0 && x < 1.9 ? 44 : 22) * k, 9 * k, 7 * k, 2 * k); ctx.fill();
+      ctx.fillStyle = dark ? '#262934' : '#6d7381'; ctx.beginPath(); ctx.arc(cx - w / 2 + 22 * k, top + hh - 22 * k, 7 * k, 0, 7); ctx.fill();
+      /* smoke once it burns */
+      var smoke = x < 0 ? 0 : cl((brown - 0.7) * 3.3) * (x < 4.5 ? 1 : cl(1 - (x - 4.5) / 1.5));
+      if (smoke > 0) for (var j = 0; j < 6; j++) {
+        var ph = (x * 0.55 + j / 6) % 1, px = cx + Math.sin(ph * 6 + j) * 8 * k + (j - 2.5) * 5 * k, py = sy - ph * 46 * k;
+        ctx.fillStyle = 'rgba(' + (dark ? '200,200,210' : '90,90,100') + ',' + (0.32 * (1 - ph) * smoke) + ')';
+        ctx.beginPath(); ctx.arc(px, py, (6 + ph * 12) * k, 0, 7); ctx.fill();
+      }
+    }
+    function car(x, y, col, alpha, vertical, dashed) {
+      ctx.save(); ctx.globalAlpha = alpha;
+      ctx.translate(x, y); if (vertical) ctx.rotate(Math.PI / 2);
+      ctx.fillStyle = col; rr(-15, -7.5, 30, 15, 5); ctx.fill();
+      if (dashed) { ctx.setLineDash([3, 3]); ctx.strokeStyle = col; ctx.lineWidth = 1.5; rr(-18, -10, 36, 20, 7); ctx.stroke(); ctx.setLineDash([]); }
+      ctx.fillStyle = 'rgba(20,28,45,.55)'; rr(2, -5.5, 7, 11, 2); ctx.fill(); rr(-12, -5, 5, 10, 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,240,190,.95)'; ctx.fillRect(13, -6, 2, 3); ctx.fillRect(13, 3, 2, 3);
+      ctx.restore();
+    }
+    function ring(x, y, k, col, a) { ctx.strokeStyle = col.replace('A', a); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 14 + k * 26, 0, 7); ctx.stroke(); }
+    function paint() {
+      var dark = window.simIsDark ? window.simIsDark() : false, now = performance.now() / 1000;
+      var x = start < 0 ? -1 : now - start;
+      if (x > END) x = END;
+      setStage(stageAt(x));
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = dark ? '#14152a' : '#e8e9f1'; ctx.fillRect(0, 0, W, H);
+      var ink = dark ? 'rgba(236,234,255,' : 'rgba(30,30,60,';
+      /* layout */
+      var tx, ty, tk, rx0, rx1, ry0, ry1;
+      if (narrow) { tx = W / 2; ty = 62; tk = 0.72; rx0 = 14; rx1 = W - 14; ry0 = 118; ry1 = H - 10; }
+      else { tx = 92; ty = H * 0.6; tk = 0.95; rx0 = 196; rx1 = W - 16; ry0 = 14; ry1 = H - 12; }
+      if (!narrow) { ctx.strokeStyle = ink + '.1)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(180, 14); ctx.lineTo(180, H - 14); ctx.stroke(); }
+      toaster(tx, ty, tk, x, dark);
+      /* two timelines with one crossing */
+      var y1 = ry0 + (ry1 - ry0) * 0.32, y2 = ry0 + (ry1 - ry0) * 0.8, xh = rx0 + 26, xw = rx1 - 22, xj = rx0 + (rx1 - rx0) * 0.56;
+      ctx.fillStyle = dark ? '#22243c' : '#d3d5e2';
+      rr(xj - 15, ry0, 30, ry1 - ry0, 6); ctx.fill();
+      [y1, y2].forEach(function (y, li) {
+        ctx.globalAlpha = li ? 1 : 0.55;
+        ctx.fillStyle = dark ? '#262842' : '#cfd2e0'; rr(xh - 6, y - 11, xw - xh + 12, 22, 11); ctx.fill();
+        ctx.strokeStyle = ink + '.35)'; ctx.setLineDash([10, 9]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(xh + 14, y); ctx.lineTo(xw - 14, y); ctx.stroke(); ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+        ctx.font = (li ? '600 ' : 'italic 500 ') + (narrow ? 11 : 12) + 'px Urbanist, system-ui, sans-serif'; ctx.fillStyle = ink + (li ? '.9)' : '.6)');
+        ctx.fillText(li ? 'Real: the toast burnt, you leave 3 minutes late' : 'Imagined: the toast was fine, you leave on time', xh - 4, y - 17);
+        ctx.font = '16px ' + EMO; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.globalAlpha = li ? 1 : 0.6; ctx.fillText('🏠', xh - 12, y + 1); ctx.fillText('🏢', xw + 10, y + 1); ctx.globalAlpha = 1;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      });
+      /* a little traffic light: green for you */
+      ctx.fillStyle = dark ? '#0d0e18' : '#2b2e36'; rr(xj + 18, ry0 + 4, 12, 24, 4); ctx.fill();
+      ctx.fillStyle = '#3a1418'; ctx.beginPath(); ctx.arc(xj + 24, ry0 + 10, 3.3, 0, 7); ctx.fill();
+      ctx.fillStyle = '#39e07a'; ctx.shadowColor = '#39e07a'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.arc(xj + 24, ry0 + 21, 3.3, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+      /* where each car is: home -> crossing 2.35 s, crossing -> work 2.1 s */
+      function along(dep, stopAtJ) {
+        if (x < dep) return xh + 8;
+        var u = x - dep;
+        if (u < 2.35) return xh + 8 + (xj - xh - 8) * ease(u / 2.35) ;
+        if (stopAtJ) return xj;
+        return xj + (xw - 8 - xj) * ease((u - 2.35) / 2.1);
+      }
+      var ghostX = along(2.6, true), realX = along(3.8, false);
+      var accent = dark ? '#a99cff' : '#6a5ae0';
+      /* the car that runs the red light: crosses the imagined lane exactly when you would be there */
+      var vy = (ry1 - ry0) / 0.75, cy = y1 + (x - 4.95) * vy;
+      if (x > 4.3 && cy < ry1 + 30) car(xj, cy, '#e23b4e', 1, true, false);
+      car(ghostX - 3, y1, accent, x >= 4.95 ? 0.35 : 0.6, false, true);
+      car(realX, y2, accent, 1, false, false);
+      ctx.font = '600 12px Urbanist, system-ui, sans-serif';
+      if (x >= 4.95) {
+        var k1 = cl((x - 4.95) / 1.1);
+        if (k1 < 1) ring(xj, y1, k1, 'rgba(255,70,90,A)', 1 - k1);
+        var nm = '⚠ Near miss (imagined)', nw = ctx.measureText(nm).width, nx = xj + 20 + nw > rx1 - 4 ? Math.max(rx0, rx1 - 4 - nw) : xj + 20;
+        ctx.fillStyle = 'rgba(232,60,80,' + cl((x - 4.95) * 3) + ')'; ctx.fillText(nm, nx, y1 + 27);
+      }
+      if (x >= 6.15) {
+        var k2 = cl((x - 6.15) / 1.1);
+        if (k2 < 1) ring(xj, y2, k2, 'rgba(57,200,120,A)', 1 - k2);
+        ctx.fillStyle = 'rgba(40,170,100,' + cl((x - 6.15) * 3) + ')'; ctx.fillText('✓ Road clear', xj - 92, y2 + 26);
+      }
+      if (x >= 8.4) {
+        ctx.font = '600 15px Urbanist, system-ui, sans-serif'; ctx.fillStyle = ink + (0.75 * cl((x - 8.4) * 2)) + ')';
+        ctx.fillText('?', xj + 22, y1 + 5);
+      }
+    }
+    var last = 0;
+    function frame(now) {
+      if (!document.body.contains(cv)) return;
+      if (cv.clientWidth && Math.abs(cv.clientWidth - W) > 1) size();
+      if (now - last > 30) { last = now; paint(); }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(function () { size(); paint(); if (!reduce) requestAnimationFrame(frame); else window.addEventListener('resize', function () { if (document.body.contains(cv)) { size(); paint(); } }); });
+    return wrap;
+  }
+
   function notFound() { app.appendChild(h('div', { class: 'card' }, [h('h2', {}, ['Page not found']), h('a', { class: 'btn', href: '#/' }, ['Go home'])])); }
 
   function route() {
@@ -327,7 +502,7 @@
     app.innerHTML = '';
     var p = (location.hash.replace(/^#\/?/, '') || '').split('/');
     var isHome = !p[0];
-    if (!isHome) { window.Intro.unmount(); introEl.hidden = true; introEl.innerHTML = ''; app.classList.remove('after-intro'); }
+    if (!isHome) { window.Intro.unmount(); if (window.Intro3D && window.Intro3D.unmount) window.Intro3D.unmount(); introEl.hidden = true; introEl.innerHTML = ''; app.classList.remove('after-intro'); }
     var nav = p[0] === 'sim' ? 'sims' : p[0] === 'subject' ? 'subjects' : (p[0] || 'home');
     document.querySelectorAll('[data-nav]').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === nav); });
     if (isHome) home();

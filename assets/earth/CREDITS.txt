@@ -1,0 +1,7 @@
+Earth textures (earth-day.jpg, earth-night.jpg, earth-bump-rough-clouds.jpg)
+
+Made by Solar System Scope: https://www.solarsystemscope.com/textures/
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Taken from the three.js examples (examples/textures/planets) and resized to 2048 x 1024 for this site.

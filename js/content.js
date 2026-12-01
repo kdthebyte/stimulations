@@ -14,8 +14,8 @@ window.SUBJECTS = [
   },
   {
     id: 'mind', icon: '🧠', name: 'Mind & psychology', long: 'Mind & psychology', short: 'Mind',
-    desc: 'Why your brain notices what it notices, and the little tricks it plays on you every day.', ready: true,
-    topics: [{ id: 'attention', icon: '👁️', name: 'Attention & perception' }]
+    desc: 'Why your brain notices what it notices, the little tricks it plays on you, and kinder ways to see everyday mishaps.', ready: true,
+    topics: [{ id: 'attention', icon: '👁️', name: 'Attention & perception' }, { id: 'mindset', icon: '🌤️', name: 'Mindset & coping' }]
   },
   { id: 'body', icon: '🫀', name: 'The human body', long: 'The human body', short: 'Human body', desc: 'Your heart, brain and immune system, shown as pumps, networks and security teams.', ready: false, topics: [] },
   { id: 'physics', icon: '🪐', name: 'Physics & the universe', long: 'Physics & the universe', short: 'Physics', desc: 'Gravity, light, stars and energy, through things you can push, drop and play with.', ready: false, topics: [] },
@@ -282,5 +282,20 @@ window.THEORY = [
     moreTitle: 'In real life and in security work',
     more: 'The same brain trick cuts both ways. Once you learn what phishing looks like, you start spotting it everywhere, which is great. But after reading about a scary new attack, you may also "see" it in harmless logs. Psychologists call that side the frequency illusion (also known as the Baader-Meinhof phenomenon). So look on purpose, then check the evidence.',
     source: { text: '"Red Car Theory" by Marcus Dickinson, Medium, 3 Oct 2023', url: 'https://medium.com/@marcus_78785/red-car-theory-8dde1136086e' }
+  },
+  {
+    id: 'burnttoast', subject: 'mind', topic: 'mindset', icon: '🍞', title: 'Burnt Toast Theory', widget: 'toast',
+    tl: 'A small mishap, like burning your toast, might be quietly steering you away from something worse or toward something better. It is a way of finding the silver lining in little delays.',
+    pic: '<b>Two timelines:</b> you burn your toast and lose a few minutes making another slice. Maybe that delay kept you away from a car accident. Maybe it made you cross paths with a new friend. You only ever live one timeline, so you can never know. Press the button below to see the idea.',
+    points: [
+      '<b>It is a metaphor, not science.</b> It seems to have started from a TikTok video. No research backs it, and it is impossible to know whether a mishap really helped you.',
+      '<b>A cousin of chaos theory.</b> Like the butterfly effect, a tiny change early on can lead to a very different result later.',
+      '<b>Everyday examples:</b> you miss out on a job and a better one comes along later. You take the wrong bus and meet an old friend. You forget your lunch and end up having a useful networking chat in the queue.',
+      '<b>Why people like it:</b> it can help you reframe small annoyances, build resilience, stay optimistic, be more patient and cope with change.',
+      '<b>Mindsets with more research behind them:</b> mindfulness (mindful breathing, a body scan, a walking meditation), positive self-talk (ask yourself how logical and how likely the worst case really is), and mantras such as "I can handle this" or "This will pass".'
+    ],
+    moreTitle: 'If you need help', moreOpen: true,
+    more: 'Burnt Toast Theory is for small, everyday hiccups. If stress or anxiety feels heavy, it may not be enough, and that is okay. Talking to a licensed mental health professional can help. They may suggest an approach such as cognitive behavioural therapy (CBT), and therapy can happen in person or online.',
+    source: { text: '"What Is the Burnt Toast Theory?" by Heather Hobbs, medically reviewed by Tiffany Taft, PsyD, Healthline, 15 July 2025', url: 'https://www.healthline.com/health/burnt-toast-theory#if-you-need-help' }
   }
 ];
