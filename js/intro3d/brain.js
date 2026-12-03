@@ -1,8 +1,9 @@
-/* Scene 5 · you: living nerve cells (neurons) with branching dendrites and long axons.
-   Tiny electrical signals race along the branches and spark where one cell meets the next. */
+/* Scene 5 · you: living nerve cells (neurons) made of tiny particles, with branching dendrites and long axons.
+   Electrical signals race along the branches as bright sparks of light. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeDissolve, addDissolve, sampleMeshes, keysFor, rng, NOISE_GLSL } from './common.js';
+import { makeDissolve, rng } from './common.js';
+import { Cloud, surfaceSamples, evalSurface, keysOf, pickSamples } from './pcloud.js';
 
 /* a tube whose radius shrinks along the curve; carries the distance from the cell body for the signals */
 function taperTube(curve, segs, r0, r1, arc0, arcLen, radial) {
@@ -35,8 +36,14 @@ export class Brain {
     this.root = new THREE.Group();
     this.anchor = this.root;
     this.radius = 2.5;
-    this.dis = makeDissolve({ dir: new THREE.Vector3(-1, 0.3, 0.2), ext: 2.6, freq: 2.2, edge: new THREE.Color(0.7, 0.55, 1.0) });
-    this.u = { uTime: { value: 0 } };
+    this.dis = makeDissolve({ dir: new THREE.Vector3(-1, 0.3, 0.2), ext: 2.6, freq: 2.2 });
+    this.mobile = mobile; this.ready = false;
+    this.root.rotation.set(0.1, 0, 0.05);
+  }
+  /* the heavy part: growing the cells and covering them with particles (run once, in the background) */
+  build() {
+    if (this.ready) return;
+    const mobile = this.mobile;
     const r = rng(101);
     const tubes = [], somas = [];
     const radial = mobile ? 6 : 8;
@@ -85,36 +92,28 @@ export class Brain {
       somas.push(sg);
     });
     const tg = mergeGeometries(tubes, false), sgm = mergeGeometries(somas, false);
-    const tissue = (base, glow) => {
-      const m = new THREE.MeshPhysicalMaterial({ color: base, roughness: 0.4, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.3, sheen: 0.8, sheenColor: new THREE.Color('#9fb4ff'), emissive: glow, emissiveIntensity: 0.3 });
-      m.onBeforeCompile = (sh) => {
-        sh.uniforms.uTime = this.u.uTime;
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aArc; varying float vArc;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvArc = aArc;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying float vArc;')
-          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-            float w = fract(vArc * 0.9 - uTime * 0.55);
-            float pulse = smoothstep(0.86, 0.985, w) * (1.0 - smoothstep(0.985, 1.0, w));
-            totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * pulse * 5.0;`);
-      };
-      m.customProgramCacheKey = () => 'neuron';
-      addDissolve(m, this.dis);
-      return m;
-    };
-    this.tubeMesh = new THREE.Mesh(tg, tissue('#878bc9', '#1c1f5a'));
-    const somaMat = new THREE.MeshPhysicalMaterial({ color: '#a99ddd', roughness: 0.4, clearcoat: 0.3, sheen: 0.6, sheenColor: new THREE.Color('#d8c8ff'), emissive: '#5844d8', emissiveIntensity: 0.25 });
-    addDissolve(somaMat, this.dis);
-    this.somaMesh = new THREE.Mesh(sgm, somaMat);
-    this.root.add(this.tubeMesh, this.somaMesh);
-    this.root.rotation.set(0.1, 0, 0.05);
+    /* the shapes are never drawn: particles are spread over them (branches get the travelling signals) */
+    const tubeMesh = new THREE.Mesh(tg), somaMesh = new THREE.Mesh(sgm), holder = new THREE.Group();
+    holder.add(tubeMesh, somaMesh);
+    const N = mobile ? 30000 : 70000;
+    const S = surfaceSamples([
+      { mesh: tubeMesh, col: [0.52, 0.58, 1.0], kind: 5, arcAttr: 'aArc', weight: 1.6 },
+      { mesh: somaMesh, col: [0.86, 0.74, 1.0], kind: 1, weight: 1.0 }
+    ], N, holder, rng(55));
+    const pos = new Float32Array(N * 3), nrm = new Float32Array(N * 3);
+    evalSurface(S, holder, pos, nrm);
+    tg.dispose(); sgm.dispose();
+    this.src = { pos, col: S.col, key: keysOf(pos, this.dis) };
+    this.cloud = new Cloud({ pos, nrm, col: S.col, kind: S.kind, arc: S.arc, key: this.src.key },
+      { size: 0.0135, back: 0.45, edgeCol: [0.7, 0.55, 1.0], pulseFreq: 0.9, pulseSpeed: 0.55, jitter: 0.0015, seed: 23, maxPx: 5 });
+    this.root.add(this.cloud.points);
+    this.ready = true;
   }
   samples(N) {
-    if (!this._s) {
-      this._s = sampleMeshes([{ mesh: this.tubeMesh, color: new THREE.Color(0.55, 0.6, 1.3) }, { mesh: this.somaMesh, color: new THREE.Color(1.1, 0.95, 1.6), weight: 2.5 }], N, this.root, rng(55));
-      this._s.key = keysFor(this._s, this.dis);
-    }
+    if (!this._s) this._s = pickSamples(N, this.src, rng(56), (j, c) => { c[0] = this.src.col[j * 3] * 0.85; c[1] = this.src.col[j * 3 + 1] * 0.85; c[2] = this.src.col[j * 3 + 2] * 0.85; });
     return this._s;
   }
+  setDissolve(v) { if (this.cloud) this.cloud.u.uDissolve.value = v; }
   reset() {}
-  update(t, dt) { this.u.uTime.value = t; this.root.rotation.y += dt * 0.08; }
+  update(t, dt) { if (this.cloud) this.cloud.u.uTime.value = t; this.root.rotation.y += dt * 0.08; }
 }
-export { NOISE_GLSL };

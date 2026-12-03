@@ -15,7 +15,7 @@
   }
   readTheme();
   window.simIsDark = function () { return dark; };
-  function themeChanged() { readTheme(); paintGrain(); drawBg(performance.now(), true); }
+  function themeChanged() { readTheme(); paintGrain(); drawBg(performance.now()); }
   new MutationObserver(themeChanged).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', themeChanged);
 
@@ -146,8 +146,7 @@
       nb.width = NW; nb.height = NH;
     }
   }
-  function drawBg(now, force) {
-    if (!force && root.classList.contains('intro-full')) return;
+  function drawBg(now) {
     if (gl) {
       gl.uniform2f(U.uRes, nb.width, nb.height);
       gl.uniform1f(U.uTime, (now - t0) / 1000 + 40);
@@ -169,7 +168,7 @@
   }
   paintGrain();
 
-  function resize() { sizeBg(); sizeTrail(); drawBg(performance.now(), true); }
+  function resize() { sizeBg(); sizeTrail(); drawBg(performance.now()); }
 
   /* ---------- glowing dot cursor + a few micro particles ---------- */
   var tc = document.getElementById('trail'), tx = tc.getContext('2d');
@@ -213,7 +212,7 @@
     hx += (mx - hx) * k; hy += (my - hy) * k;
     halo.style.transform = 'translate3d(' + hx.toFixed(1) + 'px,' + hy.toFixed(1) + 'px,0)';
     tx.clearRect(0, 0, innerWidth, innerHeight);
-    var c = dark || root.classList.contains('over-intro') ? '226,222,255' : accent.join(',');
+    var c = dark ? '226,222,255' : accent.join(',');
     for (var i = parts.length - 1; i >= 0; i--) {
       var p = parts[i];
       p.life -= dt / 1100;
@@ -236,7 +235,7 @@
   if (reduce) return;
   var last = 0;
   function bg(t) {
-    if (t - last > 33) { last = t; drawBg(t, false); }
+    if (t - last > 33) { last = t; drawBg(t); }
     requestAnimationFrame(bg);
   }
   requestAnimationFrame(bg);

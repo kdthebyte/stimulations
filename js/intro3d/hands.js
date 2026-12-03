@@ -1,10 +1,12 @@
-/* Two realistic human hands (Creation-of-Adam pose) reaching for the glowing nucleus.
-   Hand meshes: WebXR "generic-hand" models (MIT, see assets/hands/LICENSE.txt), posed here, then smoothed. */
+/* Two human hands (Creation-of-Adam pose) made of tiny particles, reaching for the glowing nucleus.
+   They gather out of drifting dust as you scroll, glow where the nucleus lights them, and blow apart at the big bang.
+   Hand shapes: WebXR "generic-hand" models (MIT, see assets/hands/LICENSE.txt), posed here, smoothed, then covered in particles. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoopSubdivision } from 'three/addons/three-subdivide/LoopSubdivision.js';
-import { NOISE_GLSL, clamp, easeInOut, easeOut, lerp } from './common.js';
+import { clamp, easeInOut, easeOut, lerp } from './common.js';
+import { OUT_GLSL, SC, TH, premult, rnd4, surfaceSamples, evalSurface } from './pcloud.js';
 
 const CHAINS = {
   thumb: ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip'],
@@ -128,43 +130,81 @@ function posed(gltf, pose, flip, iters) {
   return { geometry: g, length: len };
 }
 
-function skinMaterial(tone, shared) {
-  const m = new THREE.MeshPhysicalMaterial({
-    color: tone, roughness: 0.52, metalness: 0,
-    sheen: 0.5, sheenColor: new THREE.Color(0.85, 0.42, 0.32), sheenRoughness: 0.55,
-    clearcoat: 0.08, clearcoatRoughness: 0.5, specularIntensity: 0.55
-  });
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, shared);
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vHandPos; varying vec3 vHandW;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvHandPos = position; vHandW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vHandPos; varying vec3 vHandW;\nuniform vec3 uOrbPos; uniform float uOrbR; uniform float uOrbPow; uniform float uFade; uniform float uHandLen;\n' + NOISE_GLSL)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * (0.9 + 0.2 * dnz(vHandPos * 260.0)), 0.3, 0.9);')
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        vec3 sp = vHandPos * 900.0;
-        vec3 bumpN = vec3(dnz(sp), dnz(sp + 17.3), dnz(sp + 31.7)) - 0.5;
-        vec3 sp2 = vHandPos * vec3(160.0, 900.0, 900.0);
-        bumpN += (vec3(dnz(sp2 + 5.1), dnz(sp2 + 9.4), 0.5) - 0.5) * 0.6;
-        normal = normalize(normal + bumpN * 0.022);`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        float dOrb = max(length(vHandW - uOrbPos) - uOrbR, 0.0);
-        float sss = exp(-dOrb * 5.5) * uOrbPow;
-        totalEmissiveRadiance += vec3(1.0, 0.26, 0.11) * sss * 0.85 + vec3(1.0, 0.75, 0.55) * exp(-dOrb * 22.0) * uOrbPow * 0.5;`)
-      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-        float wristFade = smoothstep(-uHandLen * 1.05, -uHandLen * 0.62, vHandPos.x);
-        gl_FragColor.rgb *= wristFade * uFade;`);
-  };
-  m.customProgramCacheKey = () => 'skin-v1';
-  return m;
+const HAND_VERT = /* glsl */`
+uniform float uTime; uniform float uScale; uniform float uPR; uniform float uSize; uniform float uHandLen;
+uniform float uForm; uniform float uBlow; uniform float uFade; uniform float uGlow; uniform float uOrbR; uniform vec3 uOrbPos;
+attribute vec3 aNrm; attribute vec4 aRnd;
+varying vec3 vC; varying float vA;
+void main(){
+  float L = uHandLen;
+  vec3 p = position;
+  vec3 rd = normalize(vec3(aRnd.x - 0.5, aRnd.y - 0.5, aRnd.z - 0.5) + 1e-4);
+  /* toward the wrist the hand thins out into drifting dust */
+  float wr = 1.0 - smoothstep(-L * 1.12, -L * 0.5, p.x);
+  float sway = 0.5 + 0.5 * sin(uTime * (0.5 + aRnd.y) + aRnd.x * 40.0);
+  p += rd * L * wr * wr * (0.12 + 0.5 * aRnd.w) * (0.4 + 0.6 * sway) + vec3(-1.0, 0.0, 0.0) * L * wr * 0.25 * aRnd.w;
+  /* a few particles lift off the skin and float away, so the hand looks alive */
+  float lift = step(0.93, aRnd.w), ph = fract(uTime * (0.06 + 0.1 * aRnd.x) + aRnd.y);
+  p += (aNrm * 0.6 + rd * 0.4) * L * lift * ph * 0.35;
+  /* gathering: the particles fly in from a loose cloud as the hand forms */
+  float f = clamp(uForm * 1.15 - aRnd.y * 0.15, 0.0, 1.0);
+  p += rd * L * pow(1.0 - f, 2.0) * (1.2 + 2.4 * aRnd.w) + vec3(-L * 1.4, 0.0, 0.0) * pow(1.0 - f, 2.0);
+  p += vec3(sin(uTime * 1.1 + aRnd.x * 60.0), cos(uTime * 0.9 + aRnd.y * 60.0), sin(uTime * 1.3 + aRnd.z * 60.0)) * L * 0.004;
+  vec4 w = modelMatrix * vec4(p, 1.0);
+  /* the big bang: the particles are blown outward, away from the nucleus */
+  vec3 away = w.xyz - uOrbPos; float dl = length(away) + 1e-4;
+  float b = uBlow * (0.55 + 1.6 * aRnd.x);
+  w.xyz += (away / dl * 0.8 + rd * 0.55) * b * 2.2 + vec3(0.0, 0.25, 0.0) * b * b;
+  vec3 V = normalize(cameraPosition - w.xyz);
+  vec3 n = normalize(mat3(modelMatrix) * aNrm + vec3(1e-5));
+  float fv = dot(n, V);
+  float lam = max(dot(n, normalize(vec3(-0.35, 0.8, 0.5))), 0.0);
+  float rim = pow(1.0 - abs(fv), 2.2);
+  float dO = max(length(w.xyz - uOrbPos) - uOrbR, 0.0);
+  float near = exp(-dO * 2.4) * uGlow;
+  vec3 col = vec3(0.62, 0.68, 0.96) * (0.3 + 0.62 * lam) + vec3(0.8, 0.84, 1.0) * rim * 0.85 + vec3(1.0, 0.74, 0.5) * near * 1.5 + vec3(1.0, 0.95, 0.9) * exp(-dO * 9.0) * uGlow * 1.2;
+  col *= 0.85 + 0.3 * aRnd.z;
+  float facing = mix(0.32, 1.0, smoothstep(-0.15, 0.2, fv));
+  float tw = 0.82 + 0.18 * sin(uTime * (1.4 + aRnd.y * 2.2) + aRnd.x * 70.0);
+  float vis = uFade * facing * (1.0 - wr * 0.7) * smoothstep(0.0, 0.3, f) * (1.0 - smoothstep(0.25, 1.0, uBlow * (0.45 + aRnd.y)));
+  vec4 mv = viewMatrix * w; gl_Position = projectionMatrix * mv;
+  float px = uSize * (0.55 + 1.1 * aRnd.z * aRnd.z) * (1.0 + lift * 0.6) * uScale / max(0.05, -mv.z);
+  gl_PointSize = clamp(px, 1.0, 6.0 * uPR);
+  vC = col * tw;
+  vA = vis * min(1.0, px * px * 1.5);
+  if (vA < 0.003) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}`;
+const HAND_FRAG = /* glsl */`
+varying vec3 vC; varying float vA;
+${OUT_GLSL}
+void main(){ vec2 c = gl_PointCoord - 0.5; float g = exp(-dot(c, c) * 12.0); gl_FragColor = pOut(vC, g * vA, 0.2); }`;
+
+/* cover a posed hand with particles: positions and normals in the hand's own frame */
+function handCloud(geometry, n, seed) {
+  const holder = new THREE.Object3D(), mesh = new THREE.Mesh(geometry);
+  holder.add(mesh);
+  let s = seed;
+  const r = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  const S = surfaceSamples([{ mesh, col: [1, 1, 1] }], n, holder, r);
+  const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3);
+  evalSurface(S, holder, pos, nrm);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aNrm', new THREE.BufferAttribute(nrm, 3));
+  g.setAttribute('aRnd', new THREE.BufferAttribute(rnd4(n, seed), 4));
+  return g;
 }
 
 export class Hands {
-  constructor() {
+  constructor(count) {
     this.group = new THREE.Group();
     this.ready = false;
-    this.shared = { uOrbPos: { value: new THREE.Vector3() }, uOrbR: { value: 0.1 }, uOrbPow: { value: 0 }, uFade: { value: 1 }, uHandLen: { value: 0.19 } };
+    this.count = count || 20000;
+    this.u = {
+      uTime: { value: 0 }, uSize: { value: 0.0085 }, uHandLen: { value: 0.19 },
+      uForm: { value: 1 }, uBlow: { value: 0 }, uFade: { value: 1 }, uGlow: { value: 0 }, uOrbR: { value: 0.1 }, uOrbPos: { value: new THREE.Vector3() },
+      uScale: SC.uScale, uPR: SC.uPR, uLight: TH.uLight
+    };
     this.left = null; this.right = null;
     this.len = 0.19;
     this.iters = 2;
@@ -175,11 +215,12 @@ export class Hands {
     const it = this.iters;
     const L = posed(gl, POSES.limp, true, it), R = posed(gr, POSES.reach, false, it);
     this.len = (L.length + R.length) / 2;
-    this.shared.uHandLen.value = this.len;
-    const tone = new THREE.Color('#b0806c');
-    const mat = skinMaterial(tone, this.shared);
-    this.left = new THREE.Mesh(L.geometry, mat);
-    this.right = new THREE.Mesh(R.geometry, mat);
+    this.u.uHandLen.value = this.len;
+    const mat = premult(new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: HAND_VERT, fragmentShader: HAND_FRAG }));
+    this.left = new THREE.Points(handCloud(L.geometry, this.count, 1234), mat);
+    this.right = new THREE.Points(handCloud(R.geometry, this.count, 5678), mat);
+    this.left.frustumCulled = this.right.frustumCulled = false;
+    L.geometry.dispose(); R.geometry.dispose();
     this.group.add(this.left, this.right);
     this.ready = true;
     return this;
@@ -213,11 +254,11 @@ export class Hands {
     const z = new THREE.Vector3().crossVectors(x, y);
     return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
   }
-  light(orbPos, orbR, pow, fade) {
-    this.shared.uOrbPos.value.copy(orbPos);
-    this.shared.uOrbR.value = orbR;
-    this.shared.uOrbPow.value = pow;
-    this.shared.uFade.value = fade;
+  /* glow: light from the nucleus; form: 0 = loose dust, 1 = a whole hand; blow: 0..1 blown apart; fade: overall */
+  update(t, orbPos, orbR, glow, form, blow, fade) {
+    const u = this.u;
+    u.uTime.value = t; u.uOrbPos.value.copy(orbPos); u.uOrbR.value = orbR;
+    u.uGlow.value = glow; u.uForm.value = form; u.uBlow.value = blow; u.uFade.value = fade;
   }
 }
 export { clamp, easeInOut, easeOut, lerp };

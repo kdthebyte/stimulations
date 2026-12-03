@@ -1,18 +1,14 @@
-/* Simulation · the realistic 3D opening.
-   Scroll to grow a glowing nucleus, two human hands reach in and touch it, it bursts into particles (the big bang),
-   the stars appear, "Know the unknowns", and then five real-looking scenes flow into each other through particles:
-   a laptop that comes apart and back together → a spiral galaxy → Earth and the internet → DNA → nerve cells. */
+/* Simulation · the 3D opening, made entirely of tiny particles.
+   Scroll to grow a glowing nucleus, two particle hands gather out of dust and touch it, it bursts (the big bang),
+   "Know the unknowns", and then five scenes flow into each other through particles:
+   a laptop that comes apart and back together → a spiral galaxy → Earth and the internet → DNA → nerve cells.
+   The canvas is see-through: the page's own moving background runs behind it, from the top of the page to the bottom. */
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { clamp, lerp, easeInOut, easeOut, smooth, glowTexture } from './common.js';
+import { clamp, lerp, easeInOut, easeOut, smooth } from './common.js';
+import { TH, SC, Glow, OUT_GLSL, premult, rnd4 } from './pcloud.js';
 import { Orb } from './orb.js';
 import { Hands } from './hands.js';
 import { Particles } from './particles.js';
-import { Space } from './space.js';
 import { Computer } from './computer.js';
 import { Galaxy } from './galaxy.js';
 import { Earth } from './earth.js';
@@ -36,6 +32,33 @@ function seen() { try { return sessionStorage.getItem(SEEN) === '1'; } catch (e)
 function setSeen(v) { try { if (v) sessionStorage.setItem(SEEN, '1'); else sessionStorage.removeItem(SEEN); } catch (e) {} }
 function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 
+/* the shock wave of the big bang: a thin ring of dust */
+function makeRing(n) {
+  const pos = new Float32Array(n * 3), r = rnd4(n, 3);
+  for (let i = 0; i < n; i++) {
+    const a = (i + r[i * 4]) / n * Math.PI * 2, rr = 1 + (r[i * 4 + 1] - 0.5) * 0.12;
+    pos[i * 3] = Math.cos(a) * rr; pos[i * 3 + 1] = Math.sin(a) * rr; pos[i * 3 + 2] = (r[i * 4 + 2] - 0.5) * 0.05;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aRnd', new THREE.BufferAttribute(r, 4));
+  const u = { uA: { value: 0 }, uSize: { value: 0.02 }, uScale: SC.uScale, uPR: SC.uPR, uLight: TH.uLight };
+  const pts = new THREE.Points(g, premult(new THREE.ShaderMaterial({
+    uniforms: u,
+    vertexShader: /* glsl */`
+      uniform float uA; uniform float uSize; uniform float uScale; uniform float uPR; attribute vec4 aRnd; varying vec3 vC; varying float vA;
+      void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+        float px = uSize * (0.5 + aRnd.z) * uScale / max(0.05, -mv.z); gl_PointSize = clamp(px, 1.0, 6.0 * uPR);
+        vC = vec3(0.75, 0.82, 1.0) * 1.5 * min(1.0, px); vA = uA * (0.4 + 0.6 * aRnd.w) * min(1.0, px * px * 1.5); }`,
+    fragmentShader: /* glsl */`
+      varying vec3 vC; varying float vA;
+      ${OUT_GLSL}
+      void main(){ vec2 c = gl_PointCoord - 0.5; gl_FragColor = pOut(vC, exp(-dot(c, c) * 12.0) * vA, 0.2); }`
+  })));
+  pts.frustumCulled = false; pts.u = u;
+  return pts;
+}
+
 /* ---------- one shared engine (renderer, scenes, assets) for the whole visit ---------- */
 let E = null;
 async function engine() {
@@ -43,53 +66,41 @@ async function engine() {
   const canvas = document.createElement('canvas');
   canvas.className = 'intro-canvas';
   canvas.setAttribute('aria-hidden', 'true');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance', alpha: false });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: true, premultipliedAlpha: true });
   if (!renderer.capabilities.isWebGL2) throw new Error('webgl2');
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
-  renderer.setClearColor(0x000000, 1);
+  renderer.setClearColor(0x000000, 0);
   const scene = new THREE.Scene();
-  const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.1;
   const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 600);
   camera.position.set(0, 0.5, 6.2);
 
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.4, 1.2);
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
-
-  const N = mobile ? 9000 : 22000;
-  const space = new Space(mobile ? 3500 : 7000);
-  const orb = new Orb();
-  const hands = new Hands(); hands.iters = mobile ? 1 : 2;
-  const particles = new Particles(N);
-  const scenes = [new Computer(mobile), new Galaxy(mobile ? 24000 : 60000), new Earth(mobile), new DNA(mobile), new Brain(mobile)];
-  scene.add(space.group, orb.group, hands.group, particles.group);
+  const N = mobile ? 12000 : 30000;
+  const orb = new Orb(mobile ? 4000 : 9000);
+  const hands = new Hands(mobile ? 10000 : 26000); hands.iters = 1;
+  const particles = new Particles(N, mobile ? 1 : 2);
+  const scenes = [new Computer(mobile), new Galaxy(mobile ? 32000 : 80000), new Earth(mobile), new DNA(mobile), new Brain(mobile)];
+  scene.add(orb.group, hands.group, particles.group);
   scenes.forEach((s) => { s.root.visible = false; scene.add(s.root); });
 
-  /* lights for the scenes (the orb carries its own light) */
-  const key = new THREE.DirectionalLight(0xfff0e0, 0); key.position.set(4, 6, 5);
-  const fill = new THREE.DirectionalLight(0x9fb0ff, 0); fill.position.set(-6, 1.5, 2);
-  const rim = new THREE.DirectionalLight(0xb4c2ff, 0.7); rim.position.set(0, 3, -6);
-  scene.add(key, fill, rim);
-
-  /* big bang extras: a flash and a shock-wave ring */
-  const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(256, [[0, 'rgba(255,255,255,1)'], [0.12, 'rgba(255,250,240,0.8)'], [0.35, 'rgba(210,215,255,0.25)'], [1, 'rgba(160,170,255,0)']]), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
-  flash.visible = false; scene.add(flash);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 128, 1), new THREE.ShaderMaterial({
-    uniforms: { uA: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform float uA; varying vec2 vU; void main(){ gl_FragColor = vec4(vec3(0.75, 0.82, 1.0) * uA * 2.0, 1.0); }'
-  }));
+  /* big bang extras: a flash of light and a shock-wave ring of dust */
+  const flash = new Glow([1.0, 0.98, 0.95], { intensity: 1, glowA: 0.5, power: 0.8, inkA: 0.4 });
+  flash.mesh.visible = false; scene.add(flash.mesh);
+  const ring = makeRing(mobile ? 900 : 1800);
   ring.visible = false; scene.add(ring);
 
   const assets = hands.load(BASE + 'assets/hands/');
-  E = { renderer, scene, camera, composer, bloom, space, orb, hands, particles, scenes, key, fill, rim, flash, ring, N, assets, canvas };
+  E = { renderer, scene, camera, orb, hands, particles, scenes, flash, ring, N, assets, canvas, building: false };
   await assets;
   return E;
+}
+/* the other scenes are built one by one in the background, right after the opening appears */
+function buildRest() {
+  if (E.building) return;
+  E.building = true;
+  const [, galaxy, earth, dna, brain] = E.scenes;
+  const jobs = [() => galaxy.build(), () => earth.load(BASE + 'assets/earth/'), () => dna.build(), () => brain.build()];
+  let k = 0;
+  const next = () => { if (k >= jobs.length) return; const job = jobs[k++]; Promise.resolve().then(job).catch((e) => console.warn('intro3d', e)).then(() => { window.dispatchEvent(new Event('intro3d-built')); setTimeout(next, 50); }); };
+  setTimeout(next, 150);
 }
 
 /* ---------- the opening on the page ---------- */
@@ -130,13 +141,13 @@ export async function mount(sec) {
   let eng;
   try { eng = await engine(); } catch (err) { if (alive) { sec.innerHTML = ''; window.Intro3D.ok = false; window.dispatchEvent(new Event('intro3d-failed')); } return; }
   if (!alive) return;
-  const { renderer, scene, camera, composer, bloom, space, orb, hands, particles, scenes, key, fill, rim, flash, ring, N, canvas } = eng;
+  const { renderer, scene, camera, orb, hands, particles, scenes, flash, ring, N, canvas } = eng;
   sec.insertBefore(canvas, sec.firstChild);
   const [computer, galaxy, earth] = scenes;
-  const labelEls = computer.labels.map((l) => { const s = el('span', '', '<b>' + l.title + '</b> ' + l.sub); labelsBox.appendChild(s); return s; });
+  const labelEls = computer.labels.map((l) => { const s = el('span', '', '<b>' + l.title + '</b><i> ' + l.sub + '</i>'); labelsBox.appendChild(s); return s; });
   const leaders = labelEls.map(() => { const line = document.createElementNS(SVGNS, 'line'), dot = document.createElementNS(SVGNS, 'circle'); dot.setAttribute('r', '2.5'); leaderSvg.appendChild(line); leaderSvg.appendChild(dot); return { line, dot }; });
   META.forEach((m, j) => { const b = el('button'); b.type = 'button'; b.setAttribute('aria-label', 'Show ' + m.title); b.addEventListener('click', () => jump(j)); capDots.appendChild(b); });
-  earth.load(BASE + 'assets/earth/').catch(() => {});
+  buildRest();
 
   /* ---- sizes, layout and camera framing ---- */
   let W = 1, H = 1, PR = 1;
@@ -154,11 +165,8 @@ export async function mount(sec) {
     W = sec.clientWidth || innerWidth; H = sec.clientHeight || innerHeight;
     PR = Math.min(window.devicePixelRatio || 1, mobile ? 1.6 : 1.5);
     renderer.setPixelRatio(PR); renderer.setSize(W, H, false);
-    composer.setPixelRatio(PR); composer.setSize(W, H);
-    bloom.resolution.set(W * PR / 2, H * PR / 2);
     lay = measure();
-    particles.setScale(H * PR, baseFov);
-    galaxy.setScale(H * PR, baseFov, PR);
+    SC.uScale.value = H * PR / (2 * Math.tan(baseFov * Math.PI / 360)); SC.uPR.value = PR;
     if (reduce) renderStatic();
   }
   function setView(sx, sy) {
@@ -188,7 +196,7 @@ export async function mount(sec) {
   let p = 0, pS = 0, auto = false;
   let tTouch = 0, tBang = 0;
   let cur = -1, nxt = -1, trStart = 0, holdStart = 0, inTransition = false, queued = -1, fromCloud = false;
-  let debugHold = false, debugLocal = -1;
+  let debugHold = false, debugLocal = -1, debugRate = 1;
   let camFrom = null, camTo = null, camT0 = 0, camDur = 1, viewFrom = { sx: 0, sy: 0 }, viewBlend = first ? 0 : 1;
   const camPos = new THREE.Vector3(), camTgt = new THREE.Vector3();
   let clock0 = performance.now() / 1000, last = clock0, running = false, visible = true, raf = 0;
@@ -206,11 +214,12 @@ export async function mount(sec) {
   }
   function setDis(s, v) { if (s.setDissolve) s.setDissolve(v); else s.dis.u.uDissolve.value = v; }
   function nowS() { return performance.now() / 1000 - clock0; }
+  function theme() { TH.uLight.value = window.simIsDark && !window.simIsDark() ? 1 : 0; }
 
   /* the cloud of dust left by the big bang (or a fresh one when the intro is skipped) */
   function cloudSamples(fromBurst) {
     const out = { pos: new Float32Array(N * 3), col: new Float32Array(N * 3), key: null };
-    const P = particles.gp.attributes, aB = P.aB.array, aR = P.aR.array, drift = particles.u.uDrift.value;
+    const P = particles.g.attributes, aB = P.aB.array, aR = P.aR.array, drift = particles.u.uDrift.value;
     for (let i = 0; i < N; i++) {
       if (fromBurst) {
         const f = 1 + drift * (0.4 + aR[i * 4 + 3]);
@@ -290,11 +299,13 @@ export async function mount(sec) {
   let skipped = false;
   function skipIntro() {
     if (phase === 'show') return;
-    skipped = true; setSeen(true); lock(false); reveal(); hint.classList.remove('on');
-    phase = 'show'; hands.group.visible = false; orb.group.visible = false;
+    skipped = true; setSeen(true); lock(false); reveal(); hint.classList.remove('on'); title.classList.remove('on');
+    phase = 'show'; hands.group.visible = false; orb.group.visible = false; flash.mesh.visible = false; ring.visible = false;
     go(0, nowS());
   }
   if (first) {
+    /* if the page was scrolled while the opening was loading, bring the opening back into view before locking */
+    if (window.scrollY > 0) window.scrollTo(0, 0);
     lock(true);
     let ty = null;
     on(window, 'wheel', (e) => { if (document.documentElement.classList.contains('intro-lock')) { e.preventDefault(); addP(e.deltaY * (e.deltaMode === 1 ? 33 : 1) / 1500); } }, { passive: false });
@@ -317,19 +328,19 @@ export async function mount(sec) {
   /* ---- per-frame ---- */
   function frame() {
     if (!alive) return;
-    const tAbs = performance.now() / 1000, dt = Math.min(0.05, tAbs - last); last = tAbs;
-    const now = tAbs - clock0;
+    const tAbs = performance.now() / 1000, raw = tAbs - last; last = tAbs;
+    if (debugRate !== 1) clock0 += raw * (1 - debugRate);
+    const dt = Math.min(0.05, raw * debugRate), now = tAbs - clock0;
     step(now, dt);
-    composer.render();
+    renderer.render(scene, camera);
     if (pre.parentNode) pre.remove();
     if (visible) raf = requestAnimationFrame(frame); else running = false;
   }
   function run() { if (running || !alive || reduce) return; running = true; last = performance.now() / 1000; raf = requestAnimationFrame(frame); }
 
   function step(now, dt) {
-    const dark = 1;
-    let reveal3 = 0;
-    /* prelude: the nucleus grows with your scroll, the hands come in */
+    theme();
+    /* prelude: the nucleus grows with your scroll, the hands gather out of dust */
     if (phase === 'idle' || phase === 'touch' || phase === 'bang') {
       if (phase === 'idle') {
         if (auto) p = Math.min(1, p + dt / 3.4);
@@ -348,47 +359,38 @@ export async function mount(sec) {
       const angle = asp < 0.9 ? 0.85 : asp < 1.2 ? 0.4 : 0.06;
       const handScale = Math.min(2.0, Math.max(1.25, halfW * 0.95));
       const enter = easeOut(clamp((pS - 0.38) / 0.62, 0, 1));
-      let gap = lerp(halfW * 1.25 + handScale * 1.2, 0.012, enter), pull = 0, fade = 1, sss = smooth((pS - 0.6) / 0.4);
+      const form = easeOut(clamp((pS - 0.3) / 0.58, 0, 1));
+      let gap = lerp(halfW * 1.25 + handScale * 1.2, 0.012, enter), pull = 0, fade = 1, glow = smooth((pS - 0.6) / 0.4), blow = 0;
       if (phase === 'touch') {
         const k = clamp((now - tTouch) / 0.95, 0, 1);
         orb.touch(now - tTouch, new THREE.Vector3(1, 0.1, 0.2), new THREE.Vector3(-1, -0.1, 0.2));
-        energy = 1 + 1.4 * k * k; R = Rf * (1 + 0.06 * Math.sin(k * 30) * k); sss = 1 + k;
+        energy = 1 + 1.4 * k * k; R = Rf * (1 + 0.06 * Math.sin(k * 30) * k); glow = 1 + k;
         if (k >= 1) bang(now);
       }
       if (phase === 'bang') {
         const k = now - tBang;
-        pull = easeOut(clamp(k / 1.6, 0, 1)) * (halfW + 1.2); fade = clamp(1 - k / 1.1, 0, 1); sss = 0;
+        pull = easeOut(clamp(k / 1.6, 0, 1)) * halfW * 0.25; fade = clamp(1 - k / 2.4, 0, 1); glow = Math.max(0, 1.6 - k * 2.5);
+        blow = easeOut(clamp(k / 2.0, 0, 1));
         orb.group.visible = false;
         const fk = clamp(k / 0.9, 0, 1);
-        flash.visible = fk < 1; flash.scale.setScalar(lerp(1.5, 26, easeOut(fk))); flash.material.opacity = (1 - fk) * 1.3;
+        flash.mesh.visible = fk < 1 && TH.uLight.value < 0.5; flash.face(camera);
+        flash.mesh.scale.setScalar(lerp(1.5, 22, easeOut(fk))); flash.u.uI.value = (1 - fk) * 1.2;
         const rk = clamp(k / 1.5, 0, 1);
-        ring.visible = rk < 1; ring.scale.setScalar(lerp(0.4, 11, easeOut(rk))); ring.material.uniforms.uA.value = (1 - rk) * 0.9; ring.lookAt(camera.position);
-        bloom.strength = lerp(1.5, 0.42, clamp(k / 1.6, 0, 1));
-        reveal3 = smooth((k - 0.25) / 2.2);
+        ring.visible = rk < 1; ring.scale.setScalar(lerp(0.4, 11, easeOut(rk))); ring.u.uA.value = (1 - rk) * 0.9; ring.lookAt(camera.position);
         particles.u.uDrift.value += dt * 0.035;
         if (k > 0.7 && !title.classList.contains('on')) title.classList.add('on');
         if (k > 3.1) startShowFromBang(now);
-      } else {
-        bloom.strength = 0.3 + 0.25 * (energy - 1); bloom.radius = 0.45; bloom.threshold = 1.0;
       }
       orb.update(now, R, energy, clamp(1 - g * 1.4, 0, 1), camera);
-      hands.group.visible = enter > 0.001 && fade > 0.001;
+      hands.group.visible = (enter > 0.001 || form > 0.02) && fade > 0.001;
       hands.place(new THREE.Vector3(0, 0, 0), R, gap, handScale, now, angle, pull);
-      hands.light(new THREE.Vector3(0, 0, 0), R, sss * energy, fade);
-      key.intensity = 0; fill.intensity = 0.04; rim.intensity = 0.55;
-      scene.environmentIntensity = 0.06;
-      space.update(now, reveal3, camera, PR);
+      hands.update(now, new THREE.Vector3(0, 0, 0), R, glow * energy, form, blow, fade);
       particles.update(now);
       return;
     }
 
     /* the show: five scenes connected by particles */
-    reveal3 = 1;
-    if (tBang && now - tBang < 6) {
-      const k = now - tBang;
-      reveal3 = smooth((k - 0.25) / 2.2);
-      flash.visible = false; ring.visible = false;
-    }
+    if (tBang && now - tBang < 6) { flash.mesh.visible = false; ring.visible = false; }
     if (cur < 0 && !inTransition) go(0, now);
     if (inTransition) {
       const t = now - trStart, A = cur >= 0 ? scenes[cur] : null, B = scenes[nxt];
@@ -412,11 +414,10 @@ export async function mount(sec) {
       const assembling = inTransition && i === nxt;
       const leaving = inTransition && i === cur;
       const local = i === cur && !inTransition ? (debugLocal >= 0 ? debugLocal : now - holdStart) : -1;
-      if (s === galaxy) s.update(now, dt, local, assembling || leaving);
+      if (s === galaxy) s.update(now, dt, local, assembling || leaving, camera);
       else if (s === computer) { const x = s.update(now, dt, local); labelsOn(i === cur && !inTransition && x > 0.82); }
       else s.update(now, dt, local);
       s.root.updateMatrixWorld(true);
-      if (s.dis && s.dis.u.uInvRoot) s.dis.u.uInvRoot.value.copy(s.anchor.matrixWorld).invert();
     });
     if (!(cur === 0 && !inTransition)) labelsOn(false);
     /* camera */
@@ -430,12 +431,6 @@ export async function mount(sec) {
       camera.position.copy(camTgt).addScaledVector(camPos.sub(camTgt), zf).add(sway);
       camera.lookAt(camTgt);
     }
-    /* lights ease in for the realistic scenes */
-    const li = smooth(reveal3);
-    key.intensity = 2.1 * li; fill.intensity = 0.75 * li; rim.intensity = 0.55 + 0.55 * li;
-    scene.environmentIntensity = lerp(0.06, 0.5, li);
-    if (!(tBang && now - tBang < 2)) { bloom.strength = 0.42; bloom.radius = 0.4; bloom.threshold = 1.2; }
-    space.update(now, reveal3, camera, PR);
     particles.update(now);
     if (labelsShown) placeLabels();
   }
@@ -468,15 +463,26 @@ export async function mount(sec) {
   /* labels for the laptop parts */
   let labelsShown = false;
   function labelsOn(v) { if (v !== labelsShown) { labelsShown = v; labelsBox.classList.toggle('on', v); } }
-  const lv = new THREE.Vector3();
+  const lv = new THREE.Vector3(), lv2 = new THREE.Vector3(), rightV = new THREE.Vector3();
   const lsize = [];
+  let lW = 0;
   function placeLabels() {
+    if (lW !== W) { lsize.length = 0; lW = W; }
+    /* narrow screens: short labels in two columns beside the laptop, so they never cover it */
+    const side = W < 900;
+    let cx = W / 2, half = 0;
+    if (side) {
+      computer.root.getWorldPosition(lv); lv2.copy(lv); lv.project(camera); cx = (lv.x * 0.5 + 0.5) * W;
+      rightV.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(computer.radius * 0.62);
+      lv2.add(rightV).project(camera); half = Math.abs((lv2.x * 0.5 + 0.5) * W - cx);
+    }
     const items = computer.labels.map((l, i) => {
       l.o.getWorldPosition(lv); lv.project(camera);
       const ax = (lv.x * 0.5 + 0.5) * W, ay = (-lv.y * 0.5 + 0.5) * H;
       if (!lsize[i] || !lsize[i][0]) lsize[i] = [labelEls[i].offsetWidth, labelEls[i].offsetHeight];
       const w = lsize[i][0] || 120, h = lsize[i][1] || 22;
-      return { i, ax, ay, w, h, x: ax, y: ay - 26 - h / 2 };
+      if (side) { const sd = ax < cx ? -1 : 1; return { i, ax, ay, w, h, sd, x: sd < 0 ? Math.max(10 + w / 2, cx - half - 14 - w / 2) : Math.min(W - 10 - w / 2, cx + half + 14 + w / 2), y: ay }; }
+      return { i, ax, ay, w, h, sd: 0, x: ax, y: ay - 26 - h / 2 };
     });
     /* nudge labels apart so none of them overlap */
     for (let pass = 0; pass < 10; pass++) {
@@ -491,8 +497,9 @@ export async function mount(sec) {
     items.forEach((it) => {
       const x = clamp(it.x, it.w / 2 + 8, W - it.w / 2 - 8), y = clamp(it.y, top + it.h / 2, H - it.h / 2 - 8);
       labelEls[it.i].style.transform = 'translate(' + (x - it.w / 2).toFixed(0) + 'px,' + (y - it.h / 2).toFixed(0) + 'px)';
-      const ey = y < it.ay ? y + it.h / 2 : y - it.h / 2, L = leaders[it.i];
-      L.line.setAttribute('x1', it.ax.toFixed(1)); L.line.setAttribute('y1', it.ay.toFixed(1)); L.line.setAttribute('x2', x.toFixed(1)); L.line.setAttribute('y2', ey.toFixed(1));
+      const ex = it.sd < 0 ? x + it.w / 2 : it.sd > 0 ? x - it.w / 2 : x;
+      const ey = it.sd ? y : y < it.ay ? y + it.h / 2 : y - it.h / 2, L = leaders[it.i];
+      L.line.setAttribute('x1', it.ax.toFixed(1)); L.line.setAttribute('y1', it.ay.toFixed(1)); L.line.setAttribute('x2', ex.toFixed(1)); L.line.setAttribute('y2', ey.toFixed(1));
       L.dot.setAttribute('cx', it.ax.toFixed(1)); L.dot.setAttribute('cy', it.ay.toFixed(1));
     });
   }
@@ -504,15 +511,14 @@ export async function mount(sec) {
     cur = i;
     scenes.forEach((s, k) => { s.root.visible = k === i; setDis(s, -0.06); });
     if (scenes[i].ready === false) { scenes[i].root.visible = false; }
-    hands.group.visible = false; orb.group.visible = false; particles.stop();
+    hands.group.visible = false; orb.group.visible = false; particles.stop(); flash.mesh.visible = false; ring.visible = false;
     const pose = scenePose(i);
     camera.position.copy(pose.pos); camTgt.copy(pose.target); camera.lookAt(camTgt);
     setView(lay.sx, lay.sy);
-    key.intensity = 2.1; fill.intensity = 0.75; rim.intensity = 1.1; scene.environmentIntensity = 0.5;
-    bloom.strength = 0.42; bloom.radius = 0.4; bloom.threshold = 1.2;
-    scenes.forEach((s) => { s.root.updateMatrixWorld(true); if (s.dis && s.dis.u.uInvRoot) s.dis.u.uInvRoot.value.copy(s.anchor.matrixWorld).invert(); });
-    space.update(0, 1, camera, PR);
-    composer.render();
+    theme();
+    if (scenes[i].ready !== false) scenes[i].update(0, 0, -1, true, camera);
+    scenes.forEach((s) => s.root.updateMatrixWorld(true));
+    renderer.render(scene, camera);
     if (pre.parentNode) pre.remove();
   }
 
@@ -525,11 +531,14 @@ export async function mount(sec) {
   const io = 'IntersectionObserver' in window ? new IntersectionObserver((en) => {
     const e0 = en[en.length - 1];
     visible = e0.isIntersecting;
-    document.documentElement.classList.toggle('intro-full', e0.intersectionRatio > 0.97);
     if (visible) run();
-  }, { threshold: [0, 0.97, 1] }) : null;
+  }, { threshold: [0, 0.05] }) : null;
+  /* the particles change look with the theme: points of light (dark) or fine ink (light) */
+  const themeObs = new MutationObserver(() => { if (reduce) renderStatic(); });
+  if (reduce) on(window, 'intro3d-built', () => renderStatic());
+  themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
   if (io) io.observe(sec);
-  if (/[?&]debug\b/.test(location.search)) window.__intro = { skip: () => skipIntro(), jump: (j) => jump(j), hold: (v) => { debugHold = !!v; }, local: (v) => { debugLocal = v; }, state: () => ({ phase, cur, nxt, inTransition }) };
+  if (/[?&]debug\b/.test(location.search)) window.__intro = { skip: () => skipIntro(), jump: (j) => jump(j), hold: (v) => { debugHold = !!v; }, local: (v) => { debugLocal = v; }, pre: (v) => { if (phase === 'idle') { p = v; pS = v; hint.classList.remove('on'); } }, rate: (v) => { debugRate = v; }, state: () => ({ phase, cur, nxt, inTransition, pS }) };
   const onScroll = () => { document.body.classList.toggle('over-intro', window.scrollY < sec.offsetHeight - 70); };
   on(window, 'scroll', onScroll, { passive: true }); onScroll();
   on(document, 'visibilitychange', () => { if (document.hidden) visible = false; else { visible = true; run(); } });
@@ -538,8 +547,8 @@ export async function mount(sec) {
 
   current = () => {
     alive = false; cancelAnimationFrame(raf); offs.forEach((f) => f());
-    if (io) io.disconnect(); lock(false);
-    document.documentElement.classList.remove('intro-full'); document.body.classList.remove('over-intro');
+    if (io) io.disconnect(); themeObs.disconnect(); lock(false);
+    document.body.classList.remove('over-intro');
     scenes.forEach((s) => { s.root.visible = false; });
     particles.stop();
     if (canvas.parentNode) canvas.parentNode.removeChild(canvas);

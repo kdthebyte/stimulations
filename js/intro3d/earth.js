@@ -1,8 +1,9 @@
-/* Scene 3 · planet Earth and the internet: real satellite colours by day, city lights at night, moving clouds,
-   a thin blue atmosphere, and glowing data routes with packets racing between big cities.
-   Earth textures: Solar System Scope (CC BY 4.0), resized. */
+/* Scene 3 · planet Earth and the internet, made of tiny particles: real satellite colours by day, city lights at night,
+   clouds, a thin blue atmosphere, and glowing data routes with packets racing between big cities.
+   Earth colours: Solar System Scope textures (CC BY 4.0), resized; the particles read their colours from them. */
 import * as THREE from 'three';
-import { DISKEY_GLSL, makeDissolve, keysFor, rng, clamp } from './common.js';
+import { makeDissolve, rng, clamp } from './common.js';
+import { Cloud, keysOf, pickSamples, pixels, texAt } from './pcloud.js';
 
 const RAD = 1.25;
 const CITIES = {
@@ -18,6 +19,8 @@ function ll(lat, lon, r) {
   const phi = (90 - lat) * Math.PI / 180, th = (lon + 180) * Math.PI / 180;
   return new THREE.Vector3(-r * Math.sin(phi) * Math.cos(th), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(th));
 }
+/* texture coordinates of a direction (three.js sphere mapping) */
+function uvOf(v) { let u = Math.atan2(v.z, -v.x) / (2 * Math.PI); if (u < 0) u += 1; return [u, 1 - Math.acos(clamp(v.y, -1, 1)) / Math.PI]; }
 
 export class Earth {
   constructor(mobile) {
@@ -26,158 +29,88 @@ export class Earth {
     this.spinner = new THREE.Group(); this.root.add(this.spinner); this.anchor = this.spinner;
     this.root.rotation.set(0.38, 0, 0.12);
     this.radius = 1.55;
-    this.dis = makeDissolve({ dir: new THREE.Vector3(0.3, 1, 0.2), ext: RAD, freq: 3.2, edge: new THREE.Color(0.45, 0.75, 1.0) });
+    this.dis = makeDissolve({ dir: new THREE.Vector3(0.3, 1, 0.2), ext: RAD, freq: 3.2 });
     this.sun = new THREE.Vector3(-0.85, 0.25, 0.55).normalize();
     this.ready = false;
     this.mobile = mobile;
-    this.u = Object.assign({ uDay: { value: null }, uNight: { value: null }, uBRC: { value: null }, uSun: { value: this.sun.clone() }, uTime: { value: 0 }, uFade: { value: 1 } }, this.dis.u);
   }
   async load(base) {
     if (this.ready) return this;
-    const tl = new THREE.TextureLoader();
-    const [day, night, brc] = await Promise.all(['earth-day.jpg', 'earth-night.jpg', 'earth-bump-rough-clouds.jpg'].map((f) => tl.loadAsync(base + f)));
-    day.colorSpace = THREE.SRGBColorSpace; night.colorSpace = THREE.SRGBColorSpace;
-    [day, night, brc].forEach((t) => { t.anisotropy = 8; });
-    this.u.uDay.value = day; this.u.uNight.value = night; this.u.uBRC.value = brc;
-    /* read the day map so particles can take its colours */
-    const c = document.createElement('canvas'); c.width = 256; c.height = 128;
-    const x = c.getContext('2d'); x.drawImage(day.image, 0, 0, 256, 128);
-    this.pix = x.getImageData(0, 0, 256, 128).data;
-    this.build();
+    const load = (f) => new Promise((res, rej) => { const im = new Image(); im.decoding = 'async'; im.onload = () => res(im); im.onerror = rej; im.src = base + f; });
+    const [day, night, brc] = await Promise.all(['earth-day.jpg', 'earth-night.jpg', 'earth-bump-rough-clouds.jpg'].map(load));
+    const W = this.mobile ? 1024 : 2048, H = W / 2;
+    this.build(pixels(day, W, H), pixels(night, W, H), pixels(brc, W, H));
     this.ready = true;
     return this;
   }
-  build() {
-    const seg = this.mobile ? 96 : 160;
-    const common = /* glsl */`
-      uniform mat4 uInvRoot; varying vec3 vDisPos; varying vec3 vN; varying vec3 vW; varying vec2 vUv;
-      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vDisPos = (uInvRoot * w).xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-    const head = /* glsl */`
-      uniform sampler2D uDay; uniform sampler2D uNight; uniform sampler2D uBRC; uniform vec3 uSun; uniform float uTime; uniform float uFade;
-      uniform float uDissolve; uniform vec3 uDisDir; uniform float uDisExt; uniform float uDisFreq; uniform vec3 uEdgeCol;
-      varying vec3 vDisPos; varying vec3 vN; varying vec3 vW; varying vec2 vUv;
-      ${DISKEY_GLSL}`;
-    this.globe = new THREE.Mesh(new THREE.SphereGeometry(RAD, seg, seg / 2), new THREE.ShaderMaterial({
-      uniforms: this.u, vertexShader: common,
-      fragmentShader: head + /* glsl */`
-        void main(){
-          float dk = disKey(vDisPos, uDisDir, uDisExt, uDisFreq) - uDissolve; if (dk < 0.0) discard;
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vW), L = normalize(uSun);
-          vec3 brc = texture2D(uBRC, vUv).rgb;
-          float cloud = smoothstep(0.25, 0.95, brc.b);
-          vec3 day = texture2D(uDay, vUv).rgb;
-          vec3 night = texture2D(uNight, vUv).rgb;
-          float sd = dot(N, L);
-          float dayMix = smoothstep(-0.18, 0.28, sd);
-          float lam = max(sd, 0.0);
-          vec3 albedo = mix(day, vec3(0.95), cloud * 0.85);
-          vec3 col = albedo * (lam * 1.25 + 0.015);
-          float ocean = 1.0 - brc.g;
-          vec3 H = normalize(L + V);
-          float spec = pow(max(dot(N, H), 0.0), 60.0) * ocean * (1.0 - cloud) * 0.9 * step(0.0, sd);
-          col += vec3(1.0, 0.92, 0.8) * spec;
-          col += night * vec3(1.0, 0.78, 0.45) * 2.2 * (1.0 - dayMix) * (1.0 - cloud * 0.8);
-          float fr = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-          col += vec3(0.32, 0.55, 1.0) * fr * smoothstep(-0.3, 0.4, sd) * 0.9;
-          col += uEdgeCol * (1.0 - smoothstep(0.0, 0.03, dk));
-          gl_FragColor = vec4(col * uFade, 1.0);
-        }`
-    }));
-    this.spinner.add(this.globe);
-
-    this.clouds = new THREE.Mesh(new THREE.SphereGeometry(RAD * 1.012, seg, seg / 2), new THREE.ShaderMaterial({
-      uniforms: this.u, transparent: true, depthWrite: false, vertexShader: common,
-      fragmentShader: head + /* glsl */`
-        void main(){
-          float dk = disKey(vDisPos, uDisDir, uDisExt, uDisFreq) - uDissolve - 0.02; if (dk < 0.0) discard;
-          vec2 uv = vUv + vec2(uTime * 0.0025, 0.0);
-          float c = smoothstep(0.3, 0.95, texture2D(uBRC, uv).b);
-          vec3 N = normalize(vN); float sd = dot(N, normalize(uSun));
-          vec3 col = vec3(1.0) * (max(sd, 0.0) * 1.1 + 0.02);
-          gl_FragColor = vec4(col * uFade, c * 0.55 * smoothstep(-0.25, 0.1, sd) * uFade);
-        }`
-    }));
-    this.spinner.add(this.clouds);
-
-    this.atmo = new THREE.Mesh(new THREE.SphereGeometry(RAD * 1.06, 64, 48), new THREE.ShaderMaterial({
-      uniforms: this.u, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */`varying vec3 vN; varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: /* glsl */`
-        uniform vec3 uSun; uniform float uDissolve; uniform float uFade; varying vec3 vN; varying vec3 vW;
-        void main(){
-          vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
-          float rim = pow(clamp(-dot(N, V) * 3.2, 0.0, 1.0), 1.8);
-          float lit = smoothstep(-0.3, 0.55, dot(N, normalize(uSun)));
-          float vis = clamp(1.0 - (uDissolve + 0.06) * 1.6, 0.0, 1.0);
-          gl_FragColor = vec4(vec3(0.3, 0.6, 1.0) * rim * (0.25 + lit) * 1.6 * vis * uFade, 1.0);
-        }`
-    }));
-    this.root.add(this.atmo);
-
-    /* data routes */
-    const pts = [], ts = [], ids = [], r = rng(77);
+  build(day, night, brc) {
+    const m = this.mobile;
+    const NG = m ? 40000 : 95000, NC = m ? 26000 : 60000, NA = m ? 4500 : 9000, NR = m ? 45 : 80, NCITY = m ? 30 : 55;
+    const pos = [], col = [], col2 = [], kind = [];
+    const v = new THREE.Vector3(), c = [0, 0, 0], c2 = [0, 0, 0], r = rng(77);
+    const push = (p, a, b, k) => { pos.push(p.x, p.y, p.z); col.push(a[0], a[1], a[2]); col2.push(b[0], b[1], b[2]); kind.push(k); };
+    const fib = (i, n, out) => { const y = 1 - (i + 0.5) * 2 / n, rr = Math.sqrt(1 - y * y), ph = i * Math.PI * (3 - Math.sqrt(5)); return out.set(Math.cos(ph) * rr, y, Math.sin(ph) * rr); };
+    /* the ground: daylight colours, and city lights for the night side */
+    for (let i = 0; i < NG; i++) {
+      fib(i, NG, v); v.x += (r() - 0.5) * 0.004; v.z += (r() - 0.5) * 0.004; v.normalize();
+      const [u, w] = uvOf(v);
+      texAt(day, u, w, c); texAt(night, u, w, c2);
+      const dc = [Math.min(1.5, Math.pow(c[0], 0.85) * 1.6 + 0.02), Math.min(1.5, Math.pow(c[1], 0.85) * 1.6 + 0.03), Math.min(1.6, Math.pow(c[2], 0.85) * 1.6 + 0.08)];
+      const lum = Math.max(0, (c2[0] + c2[1] + c2[2]) / 3 - 0.06);
+      const nl = [Math.min(2, lum * 2.6 * 1.0), Math.min(2, lum * 2.6 * 0.78), Math.min(2, lum * 2.6 * 0.46)];
+      push(v.clone().multiplyScalar(RAD), dc, nl, 2);
+    }
+    this.nGround = NG;
+    /* clouds: only where the cloud map says there are clouds */
+    for (let i = 0; i < NC; i++) {
+      fib(i, NC, v); v.x += (r() - 0.5) * 0.01; v.y += (r() - 0.5) * 0.01; v.normalize();
+      const [u, w] = uvOf(v); texAt(brc, u, w, c);
+      const cl = clamp((c[2] - 0.3) / 0.6, 0, 1);
+      if (r() > cl) continue;
+      push(v.clone().multiplyScalar(RAD * 1.016), [1, 1, 1.02], [0.35 + 0.45 * cl, 0, 0], 3);
+    }
+    /* a thin atmosphere that glows at the rim */
+    for (let i = 0; i < NA; i++) {
+      fib(i, NA, v); v.multiplyScalar(RAD * (1.03 + 0.035 * r()));
+      push(v.clone(), [0.32, 0.6, 1.0], [0, 0, 0], 4);
+    }
+    /* data routes: arcs between cities; arc = route number + position along it */
+    const arcs = [];
     ROUTES.forEach(([a, b], k) => {
-      const A = ll(...CITIES[a], RAD), B = ll(...CITIES[b], RAD), ang = A.angleTo(B);
-      const n = 64, lift = 0.02 + ang * 0.07;
-      for (let i = 0; i <= n; i++) {
-        const t = i / n, p = A.clone().lerp(B, t).normalize().multiplyScalar(RAD * (1.004 + lift * Math.sin(Math.PI * t)));
-        if (i > 0) { pts.push(...prev.toArray(), ...p.toArray()); ts.push((i - 1) / n, t); ids.push(k, k); }
-        var prev = p;
+      const A = ll(...CITIES[a], RAD), B = ll(...CITIES[b], RAD), ang = A.angleTo(B), lift = 0.02 + ang * 0.07;
+      const base = new THREE.Color().setRGB(0.25, 0.65, 1.0).lerp(new THREE.Color(1.0, 0.85, 0.5), (k * 0.61) % 1);
+      for (let i = 0; i < NR; i++) {
+        const t = (i + r()) / NR, p = A.clone().lerp(B, t).normalize().multiplyScalar(RAD * (1.006 + lift * Math.sin(Math.PI * t)));
+        p.x += (r() - 0.5) * 0.012; p.y += (r() - 0.5) * 0.012; p.z += (r() - 0.5) * 0.012;
+        push(p, [base.r, base.g, base.b], [Math.min(1.6, base.r * 1.3 + 0.35), Math.min(1.6, base.g * 1.3 + 0.35), Math.min(1.6, base.b * 1.3 + 0.35)], 6);
+        arcs[pos.length / 3 - 1] = k + t * 0.999;
       }
     });
-    const lg = new THREE.BufferGeometry();
-    lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    lg.setAttribute('aT', new THREE.Float32BufferAttribute(ts, 1));
-    lg.setAttribute('aId', new THREE.Float32BufferAttribute(ids, 1));
-    this.routes = new THREE.LineSegments(lg, new THREE.ShaderMaterial({
-      uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */`
-        uniform mat4 uInvRoot; attribute float aT; attribute float aId; varying float vT; varying float vId; varying vec3 vDisPos;
-        void main(){ vT = aT; vId = aId; vec4 w = modelMatrix * vec4(position, 1.0); vDisPos = (uInvRoot * w).xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: /* glsl */`
-        uniform float uTime; uniform float uDissolve; uniform float uFade; uniform vec3 uDisDir; uniform float uDisExt; uniform float uDisFreq;
-        varying float vT; varying float vId; varying vec3 vDisPos;
-        ${DISKEY_GLSL}
-        void main(){
-          if (disKey(vDisPos, uDisDir, uDisExt, uDisFreq) - uDissolve < 0.06) discard;
-          float sp = 0.22 + fract(vId * 0.37) * 0.25;
-          float h = fract(vT - uTime * sp - vId * 0.13);
-          float pk = smoothstep(0.93, 1.0, h) * 4.0 + smoothstep(0.88, 1.0, h) * 0.6;
-          vec3 c = mix(vec3(0.25, 0.65, 1.0), vec3(1.0, 0.85, 0.5), fract(vId * 0.61));
-          gl_FragColor = vec4(c * (0.18 + pk) * uFade, 1.0);
-        }`
-    }));
-    this.routes.frustumCulled = false;
-    this.spinner.add(this.routes);
-    const cp = [];
-    Object.values(CITIES).forEach((c) => cp.push(...ll(c[0], c[1], RAD * 1.006).toArray()));
-    const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3));
-    this.cityDots = new THREE.Points(cg, new THREE.PointsMaterial({ color: new THREE.Color(1.0, 0.85, 0.55).multiplyScalar(2.2), size: 0.035, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.spinner.add(this.cityDots);
+    /* bright cities */
+    Object.values(CITIES).forEach((cc) => {
+      const C = ll(cc[0], cc[1], RAD * 1.006);
+      for (let i = 0; i < NCITY; i++) {
+        const p = C.clone().add(new THREE.Vector3(r.gauss(), r.gauss(), r.gauss()).multiplyScalar(0.012 * (0.4 + r())));
+        push(p, [1.0 * 1.5, 0.82 * 1.5, 0.52 * 1.5], [0, 0, 0], 0);
+      }
+    });
+    const n = pos.length / 3;
+    const P = new Float32Array(pos), arc = new Float32Array(n);
+    arcs.forEach((a, i) => { if (a != null) arc[i] = a; });
+    const data = { pos: P, col: new Float32Array(col), col2: new Float32Array(col2), kind: new Float32Array(kind), arc, key: keysOf(P, this.dis) };
+    this.cloud = new Cloud(data, { size: 0.0125, sun: this.sun, back: 0, edgeCol: [0.45, 0.75, 1.0], jitter: 0.0008, seed: 5, maxPx: 5 });
+    this.spinner.add(this.cloud.points);
+    this.data = data;
     this.spinner.rotation.y = -1.9;
   }
   samples(N) {
-    const out = { pos: new Float32Array(N * 3), col: new Float32Array(N * 3) };
-    const off = 2 / N, inc = Math.PI * (3 - Math.sqrt(5)), v = new THREE.Vector3();
-    for (let i = 0; i < N; i++) {
-      const y = i * off - 1 + off / 2, rr = Math.sqrt(1 - y * y), phi = i * inc;
-      v.set(Math.cos(phi) * rr, y, Math.sin(phi) * rr);
-      /* uv of this point on the sphere (three.js SphereGeometry mapping) */
-      let u = Math.atan2(v.z, -v.x) / (2 * Math.PI); if (u < 0) u += 1;
-      const px = Math.min(255, Math.floor(u * 256)), py = Math.min(127, Math.floor(Math.acos(clamp(v.y, -1, 1)) / Math.PI * 128));
-      const k = (py * 256 + px) * 4;
-      const toLin = (c) => Math.pow(c / 255, 2.2) * 1.6 + 0.02;
-      out.col[i * 3] = toLin(this.pix[k]); out.col[i * 3 + 1] = toLin(this.pix[k + 1]); out.col[i * 3 + 2] = toLin(this.pix[k + 2]) + 0.04;
-      v.multiplyScalar(RAD);
-      v.toArray(out.pos, i * 3);
-    }
-    out.key = keysFor(out, this.dis);
-    return out;
+    const d = this.data, NG = this.nGround;
+    return pickSamples(N, d, rng(19), (j, c) => { c[0] = d.col[j * 3] * 0.9; c[1] = d.col[j * 3 + 1] * 0.9; c[2] = d.col[j * 3 + 2] * 0.9; }, (j) => j < NG);
   }
+  setDissolve(v) { if (this.cloud) this.cloud.u.uDissolve.value = v; }
   reset() {}
-  update(t, dt, local) {
-    this.u.uTime.value = t;
+  update(t, dt) {
+    if (this.cloud) this.cloud.u.uTime.value = t;
     this.spinner.rotation.y += dt * 0.07;
-    this.clouds.rotation.y += dt * 0.004;
   }
 }

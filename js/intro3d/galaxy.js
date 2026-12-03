@@ -1,7 +1,8 @@
-/* Scene 2 · a spiral galaxy of real-looking stars: warm old stars in the bulge, blue young stars along the arms,
+/* Scene 2 · a spiral galaxy of tiny stars: warm old stars in the bulge, blue young stars along the arms,
    pink star-forming clouds, dark dust lanes, and stars near the centre turning faster than the ones far out. */
 import * as THREE from 'three';
-import { NOISE_GLSL, dnoise, rng, clamp, glowTexture } from './common.js';
+import { NOISE_GLSL, dnoise, rng, clamp } from './common.js';
+import { Glow, OUT_GLSL, SC, TH, premult } from './pcloud.js';
 
 const R = 3.0;
 const GKEY_GLSL = NOISE_GLSL + /* glsl */`
@@ -16,8 +17,14 @@ export class Galaxy {
     this.tilt = new THREE.Group(); this.root.add(this.tilt); this.anchor = this.tilt;
     this.tilt.rotation.set(0.52, 0, 0.18);
     this.radius = 3.0;
-    this.u = { uDissolve: { value: -0.06 }, uSpin: { value: 0 }, uScale: { value: 800 }, uPR: { value: 1 } };
+    this.u = { uDissolve: { value: -0.06 }, uSpin: { value: 0 }, uTime: { value: 0 }, uScale: SC.uScale, uPR: SC.uPR, uLight: TH.uLight };
     this.dis = { u: this.u };
+    this.count = count; this.spin = 0; this.ready = false;
+  }
+  /* the heavy part: placing every star (run once, in the background) */
+  build() {
+    if (this.ready) return;
+    const count = this.count;
     const r = rng(42);
     const n = count;
     const P = new Float32Array(n * 3), C = new Float32Array(n * 3), S = new Float32Array(n);
@@ -51,11 +58,13 @@ export class Galaxy {
     g.setAttribute('position', new THREE.BufferAttribute(P, 3));
     g.setAttribute('aCol', new THREE.BufferAttribute(C, 3));
     g.setAttribute('aSize', new THREE.BufferAttribute(S, 1));
-    this.stars = new THREE.Points(g, new THREE.ShaderMaterial({
-      uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    const rnd = new Float32Array(n); for (let i = 0; i < n; i++) rnd[i] = r();
+    g.setAttribute('aRnd', new THREE.BufferAttribute(rnd, 1));
+    this.stars = new THREE.Points(g, premult(new THREE.ShaderMaterial({
+      uniforms: this.u,
       vertexShader: GKEY_GLSL + /* glsl */`
-        uniform float uDissolve; uniform float uSpin; uniform float uScale; uniform float uPR;
-        attribute vec3 aCol; attribute float aSize; varying vec3 vC; varying float vA;
+        uniform float uDissolve; uniform float uSpin; uniform float uTime; uniform float uScale; uniform float uPR;
+        attribute vec3 aCol; attribute float aSize; attribute float aRnd; varying vec3 vC; varying float vA;
         void main(){
           vec3 p = position; float rr = length(p.xz);
           float a = uSpin * 0.55 / (rr + 0.35); float cs = cos(a), sn = sin(a);
@@ -64,16 +73,19 @@ export class Galaxy {
           vA = smoothstep(0.0, 0.05, k);
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
-          float px = 0.012 * aSize * uScale / max(0.1, -mv.z);
-          gl_PointSize = clamp(px, 1.0, 9.0 * uPR);
+          float px = 0.0115 * aSize * uScale / max(0.1, -mv.z);
+          gl_PointSize = clamp(px, 1.0, 5.0 * uPR);
           float edge = 1.0 - smoothstep(0.0, 0.08, k);
-          vC = aCol * (0.55 + 0.6 * aSize) * min(1.0, px) * (1.0 + edge * 3.0);
+          float tw = 0.78 + 0.22 * sin(uTime * (0.8 + aRnd * 2.4) + aRnd * 90.0);
+          vC = aCol * (0.5 + 0.55 * aSize) * tw + vec3(0.55, 0.7, 1.0) * edge * 1.2;
+          vA *= min(1.0, px * px * 1.5);
           if (vA < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         }`,
       fragmentShader: /* glsl */`
         varying vec3 vC; varying float vA;
-        void main(){ vec2 c = gl_PointCoord - 0.5; float a = exp(-dot(c, c) * 18.0); gl_FragColor = vec4(vC * a * vA, 1.0); }`
-    }));
+        ${OUT_GLSL}
+        void main(){ vec2 c = gl_PointCoord - 0.5; float a = exp(-dot(c, c) * 14.0); gl_FragColor = pOut(vC, a * vA, 0.2); }`
+    })));
     this.stars.frustumCulled = false;
     this.tilt.add(this.stars);
 
@@ -85,33 +97,34 @@ export class Galaxy {
       DP[i * 3] = Math.cos(th) * rr; DP[i * 3 + 1] = r.gauss() * 0.02; DP[i * 3 + 2] = Math.sin(th) * rr;
     }
     const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(DP, 3));
-    this.dust = new THREE.Points(dg, new THREE.ShaderMaterial({
-      uniforms: this.u, transparent: true, depthWrite: false,
+    /* dust blocks starlight: it darkens what is behind it (dark theme) or thins the ink (light theme) */
+    this.dust = new THREE.Points(dg, premult(new THREE.ShaderMaterial({
+      uniforms: this.u,
       vertexShader: GKEY_GLSL + /* glsl */`
         uniform float uDissolve; uniform float uSpin; uniform float uScale; varying float vA;
         void main(){
           vec3 p = position; float rr = length(p.xz);
           float a = uSpin * 0.55 / (rr + 0.35); float cs = cos(a), sn = sin(a);
           p.xz = mat2(cs, sn, -sn, cs) * p.xz;
-          vA = smoothstep(0.0, 0.05, gKey(position) - uDissolve) * 0.22;
+          vA = smoothstep(0.0, 0.05, gKey(position) - uDissolve) * 0.05 * smoothstep(0.35, 0.85, rr) * (1.0 - smoothstep(1.0, 1.9, rr));
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
-          gl_PointSize = clamp(0.09 * uScale / max(0.1, -mv.z), 2.0, 40.0);
+          gl_PointSize = clamp(0.07 * uScale / max(0.1, -mv.z), 2.0, 30.0);
         }`,
       fragmentShader: /* glsl */`
-        varying float vA;
-        void main(){ vec2 c = gl_PointCoord - 0.5; float a = exp(-dot(c, c) * 10.0) * vA; gl_FragColor = vec4(0.012, 0.008, 0.006, a); }`
-    }));
+        uniform float uLight; varying float vA;
+        void main(){ vec2 c = gl_PointCoord - 0.5; float a = exp(-dot(c, c) * 10.0) * vA;
+          gl_FragColor = uLight < 0.5 ? vec4(0.006, 0.004, 0.003, 1.0) * a : vec4(vec3(0.97, 0.96, 1.0) * a * 0.7, a * 0.7); }`
+    })));
     this.dust.frustumCulled = false;
     this.tilt.add(this.dust);
 
     /* the bright, unresolved glow of the core */
-    this.core = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(128, [[0, 'rgba(255,240,215,1)'], [0.18, 'rgba(255,225,185,0.55)'], [0.45, 'rgba(255,200,160,0.12)'], [1, 'rgba(255,190,150,0)']]), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.core.scale.set(2.4, 2.4, 1);
-    this.tilt.add(this.core);
-    this.spin = 0;
+    this.core = new Glow([1.0, 0.86, 0.68], { intensity: 0.55, glowA: 0.1, power: 1.5, inkA: 0.3 });
+    this.core.mesh.scale.set(2.2, 2.2, 1);
+    this.tilt.add(this.core.mesh);
+    this.ready = true;
   }
-  setScale(h, fov, pr) { this.u.uScale.value = h / (2 * Math.tan(fov * Math.PI / 360)); this.u.uPR.value = pr; }
   samples(N) {
     /* a subset of the stars at the current spin, in the root's space */
     const out = { pos: new Float32Array(N * 3), col: new Float32Array(N * 3), key: new Float32Array(N) };
@@ -129,10 +142,11 @@ export class Galaxy {
     return out;
   }
   reset() { this.spin = 0; this.u.uSpin.value = 0; }
-  setDissolve(v) { this.u.uDissolve.value = v; this.core.material.opacity = clamp(1 - (v + 0.06) * 1.2, 0, 1); }
-  update(t, dt, local, frozen) {
+  setDissolve(v) { this.u.uDissolve.value = v; if (this.core) this.core.u.uI.value = 0.55 * clamp(1 - (v + 0.06) * 1.2, 0, 1); }
+  update(t, dt, local, frozen, camera) {
     if (!frozen) this.spin += dt * 0.32;
-    this.u.uSpin.value = this.spin;
+    this.u.uSpin.value = this.spin; this.u.uTime.value = t;
     this.root.rotation.y = t * 0.03;
+    if (camera && this.core) { this.core.mesh.quaternion.copy(this.tilt.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(camera.quaternion)); }
   }
 }

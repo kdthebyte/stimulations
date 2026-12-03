@@ -415,6 +415,7 @@
     on(window, 'resize', resize);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (alive) resize(); });
     if (first) {
+      if (window.scrollY > 0) window.scrollTo(0, 0);
       lock(true);
       on(sec, 'pointerdown', trigger);
       on(window, 'wheel', function (e) { if (document.documentElement.classList.contains('intro-lock')) { e.preventDefault(); if (e.deltaY > 0) trigger(e); } }, { passive: false });
