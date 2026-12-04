@@ -1,6 +1,6 @@
 /* Simulation · router, pages, theme and progress */
 (function () {
-  var h = window.h, SIMS = window.SIMS, SUBJ = window.SUBJECTS, THEORY = window.THEORY, COMPARE = window.COMPARE, KEY = 'sim-progress-v1';
+  var h = window.h, SIMS = window.SIMS, SUBJ = window.SUBJECTS, THEORY = window.THEORY, COMPARE = window.COMPARE, PEOPLE = window.PEOPLE || [], KEY = 'sim-progress-v1';
   var app = document.getElementById('app'), introEl = document.getElementById('intro');
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var prog = load();
@@ -25,16 +25,32 @@
   function simsOf(sid, tid) { return SIMS.filter(function (x) { return x.subject === sid && (!tid || x.topic === tid); }); }
   function theoriesOf(sid, tid) { return THEORY.filter(function (x) { return x.subject === sid && (!tid || x.topic === tid); }); }
   function comparesOf(sid, tid) { return COMPARE.filter(function (x) { return x.subject === sid && (!tid || x.topic === tid); }); }
+  function peopleOf(sid, tid) { return PEOPLE.filter(function (x) { return x.subject === sid && (!tid || x.topic === tid); }); }
+  /* subjects with skin: 'old' (literature, art) get the old-paper look */
+  function isOld(sid) { var sb = subj(sid); return !!(sb && sb.skin === 'old'); }
+  function skin(sid) { var on = isOld(sid); app.classList.toggle('skin-old', on); document.body.classList.toggle('skin-old', on); }
   function doneCount() { return SIMS.filter(function (s) { return prog.done[s.id]; }).length; }
   function quizCount() { return SIMS.filter(function (s) { return prog.quiz[s.id]; }).length; }
 
   function simCard(s) {
     var tp = topicOf(s);
-    return h('a', { class: 'card sim-card fade-in', href: '#/sim/' + s.id }, [
-      h('div', { class: 'emoji' }, [s.human, h('small', {}, ['vs']), s.computer]),
+    return h('a', { class: 'card sim-card fade-in' + (isOld(s.subject) ? ' old' : ''), href: '#/sim/' + s.id }, [
+      h('div', { class: 'emoji' }, [s.human, h('small', {}, [s.join || 'vs']), s.computer]),
       h('h3', {}, [s.title]),
       h('p', {}, [s.blurb]),
       h('div', { class: 'meta' }, [tp ? h('span', { class: 'tag grey' }, [tp.icon + ' ' + tp.name]) : null, s.visual ? h('span', { class: 'tag' }, ['🎬 Visual story']) : null, prog.done[s.id] ? h('span', { class: 'tag done' }, ['✔ Done']) : h('span', { class: 'tag' }, ['Try it'])])
+    ]);
+  }
+  /* a poet or an artist: a small card that opens their page */
+  function personCard(p) {
+    return h('a', { class: 'card person-card old fade-in', href: '#/person/' + p.id }, [
+      h('div', { class: 'seal', 'aria-hidden': 'true' }, [p.mark]),
+      h('div', { class: 'pc-body' }, [
+        h('h3', {}, [p.name]), p.native ? h('div', p.lang ? { class: 'native', lang: p.lang } : { class: 'native' }, [p.native]) : null,
+        h('div', { class: 'years' }, [p.years + ' · ' + p.place]),
+        h('p', {}, [p.tl]),
+        h('div', { class: 'meta' }, p.works.slice(0, 3).map(function (w) { return h('span', { class: 'tag' }, [w[0]]); }))
+      ])
     ]);
   }
   function head(eyebrow, title, text) { return h('div', { class: 'page-head fade-in' }, [h('span', { class: 'eyebrow' }, [eyebrow]), h('h1', {}, [title]), h('p', { class: 'muted' }, [text])]); }
@@ -111,18 +127,29 @@
     start.appendChild(h('div', { class: 'btns', style: 'margin-top:18px' }, [h('a', { class: 'btn primary', href: '#/sim/' + next.id }, [doneCount() ? 'Continue: ' + next.title : 'Start the first simulation']), h('a', { class: 'btn', href: '#/sims' }, ['All ' + SIMS.length + ' simulations →'])]));
     app.appendChild(start);
 
+    if (subj('literature') && subj('art')) {
+      app.appendChild(h('section', { class: 'home-sec' }, [
+        h('div', { class: 'page-head' }, [h('span', { class: 'eyebrow' }, ['📜 Stories & art']), h('h2', {}, ['Old stories, great artists']), h('p', { class: 'muted' }, ['Step into famous plays and epics, then meet the poets and painters behind them: their lives, their works and the books they wrote.'])]),
+        h('div', { class: 'grid' }, [
+          h('a', { class: 'card sim-card old fade-in', href: '#/subject/literature' }, [h('div', { class: 'emoji' }, ['🎭']), h('h3', {}, ['Literature: plays & poets']), h('p', {}, ['The Merchant of Venice, Silappatikaram and Shakuntala as stories you play, plus Thiruvalluvar, Kalidasa, Bharati, Tagore and more.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [peopleOf('literature').length + ' poets']), h('span', { class: 'tag' }, [simsOf('literature').length + ' stories to play'])])]),
+          h('a', { class: 'card sim-card old fade-in', href: '#/subject/art' }, [h('div', { class: 'emoji' }, ['🎨']), h('h3', {}, ['Art: painters & their tricks']), h('p', {}, ['Leonardo, Van Gogh, Hokusai, Raja Ravi Varma and more, with the tricks they used: perspective, dots of colour and opposite colours.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [peopleOf('art').length + ' artists']), h('span', { class: 'tag' }, [simsOf('art').length + ' things to try'])])]),
+          subj('communication') ? h('a', { class: 'card sim-card fade-in', href: '#/subject/communication' }, [h('div', { class: 'emoji' }, ['💬']), h('h3', {}, ['Communication']), h('p', {}, ['Why a message changes as it travels, why text loses your tone, and how good listeners make people open up.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [simsOf('communication').length + ' simulations']), h('span', { class: 'tag' }, [theoriesOf('communication').length + ' theories'])])]) : null
+        ])
+      ]));
+    }
+
     app.appendChild(h('div', { class: 'grid home-sec' }, [
-      h('a', { class: 'card sim-card', href: '#/compare' }, [h('div', { class: 'emoji' }, ['⚖️']), h('h3', {}, ['Comparisons']), h('p', {}, ['Human body vs computer, a city vs a network, home safety vs cyber security, and your tools as people.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [COMPARE.reduce(function (n, c) { return n + c.rows.length; }, 0) + ' comparisons'])])]),
-      h('a', { class: 'card sim-card', href: '#/theory' }, [h('div', { class: 'emoji' }, ['📜']), h('h3', {}, ['Theories in plain words']), h('p', {}, ['From the CIA triad to Red Car and Burnt Toast Theory, each big idea with an everyday picture.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [THEORY.length + ' short explainers'])])])
+      h('a', { class: 'card sim-card', href: '#/compare' }, [h('div', { class: 'emoji' }, ['⚖️']), h('h3', {}, ['Comparisons']), h('p', {}, ['Human body vs computer, a city vs a network, talking vs networking, old stories vs modern life, and your tools as people.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [COMPARE.reduce(function (n, c) { return n + c.rows.length; }, 0) + ' comparisons'])])]),
+      h('a', { class: 'card sim-card', href: '#/theory' }, [h('div', { class: 'emoji' }, ['📜']), h('h3', {}, ['Theories in plain words']), h('p', {}, ['From the CIA triad to Red Car Theory, the spotlight effect and the nine moods of Indian drama, each big idea with an everyday picture.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [THEORY.length + ' short explainers'])])])
     ]));
   }
 
   function subjectGrid() {
     var g = h('div', { class: 'subjects' });
     SUBJ.forEach(function (sb) {
-      var ns = simsOf(sb.id).length, nt = theoriesOf(sb.id).length;
-      var tags = sb.ready ? [ns ? h('span', { class: 'tag' }, [ns + (ns > 1 ? ' simulations' : ' simulation')]) : null, nt ? h('span', { class: 'tag' }, [nt + (nt > 1 ? ' theories' : ' theory')]) : null] : [h('span', { class: 'tag grey' }, ['Coming soon'])];
-      var card = h(sb.ready ? 'a' : 'div', { class: 'card subject fade-in' + (sb.ready ? '' : ' soon') }, [
+      var ns = simsOf(sb.id).length, nt = theoriesOf(sb.id).length, np = peopleOf(sb.id).length;
+      var tags = sb.ready ? [ns ? h('span', { class: 'tag' }, [ns + (ns > 1 ? ' simulations' : ' simulation')]) : null, nt ? h('span', { class: 'tag' }, [nt + (nt > 1 ? ' theories' : ' theory')]) : null, np ? h('span', { class: 'tag' }, [np + ' ' + (sb.peopleWord || 'people')]) : null] : [h('span', { class: 'tag grey' }, ['Coming soon'])];
+      var card = h(sb.ready ? 'a' : 'div', { class: 'card subject fade-in' + (sb.ready ? '' : ' soon') + (sb.skin === 'old' ? ' old' : '') }, [
         h('div', { class: 'orb' }, [sb.icon]), h('h3', {}, [sb.long || sb.name]), h('p', {}, [sb.desc]), h('div', { class: 'meta' }, tags)
       ]);
       if (sb.ready) card.setAttribute('href', '#/subject/' + sb.id);
@@ -140,13 +167,15 @@
     var sb = subj(id);
     if (!sb) return notFound();
     app.appendChild(h('a', { class: 'back', href: '#/subjects' }, ['← All subjects']));
+    skin(id);
     app.appendChild(head(sb.icon + ' Subject', sb.long || sb.name, sb.desc));
     if (!sb.ready) { app.appendChild(h('div', { class: 'card' }, [h('h3', {}, ['Coming soon']), h('p', { class: 'muted' }, ['Simulations for this subject are being made. Check back later.'])])); return; }
     sb.topics.forEach(function (t) {
-      var ss = simsOf(id, t.id), ts = theoriesOf(id, t.id), cs = comparesOf(id, t.id);
-      if (!ss.length && !ts.length && !cs.length) return;
-      app.appendChild(topicHead(t, ss.length + ts.length, 'to explore'));
+      var ss = simsOf(id, t.id), ts = theoriesOf(id, t.id), cs = comparesOf(id, t.id), ps = peopleOf(id, t.id);
+      if (!ss.length && !ts.length && !cs.length && !ps.length) return;
+      app.appendChild(topicHead(t, ss.length + ts.length + ps.length, 'to explore'));
       if (ss.length) { var g = h('div', { class: 'grid' }); ss.forEach(function (s) { g.appendChild(simCard(s)); }); app.appendChild(g); }
+      if (ps.length) { var pg = h('div', { class: 'people-grid' }); ps.forEach(function (x) { pg.appendChild(personCard(x)); }); app.appendChild(pg); }
       if (ts.length) {
         if (ss.length) app.appendChild(h('h3', { class: 'muted', style: 'margin:24px 0 12px' }, ['Theories']));
         var tg = h('div', { class: 'theory-grid' }); ts.forEach(function (x, i) { tg.appendChild(theoryCard(x, i)); }); app.appendChild(tg);
@@ -160,6 +189,7 @@
     sid = subj(sid) && count(sid) ? sid : firstWith(count);
     var sb = subj(sid);
     if (tid && !count(sid, tid)) tid = null;
+    skin(sid);
     app.appendChild(head('🎮 ' + doneCount() + ' of ' + SIMS.length + ' done', 'Simulations', 'Play with each idea. Pick a subject, then a topic. Start at the top if you\'re new.'));
     app.appendChild(subjectTabs('sims', sid, count, ['sim', 'sims']));
     app.appendChild(topicChips('sims', sb, tid, count));
@@ -174,11 +204,12 @@
   function sim(id) {
     var s = SIMS.find(function (x) { return x.id === id; });
     if (!s) return notFound();
-    var sb = subj(s.subject), tp = topicOf(s), list = simsOf(s.subject), i = list.indexOf(s), nxt = list[i + 1];
+    var sb = subj(s.subject), tp = topicOf(s), list = simsOf(s.subject), i = list.indexOf(s), nxt = list[i + 1], mh = s.metaHead || (sb && sb.metaHead) || ['Human / everyday', 'Computer'];
+    skin(s.subject);
     app.appendChild(h('a', { class: 'back', href: '#/sims/' + s.subject + (tp ? '/' + tp.id : '') }, ['← ' + (sb ? sb.name : 'Simulations') + (tp ? ' · ' + tp.name : '')]));
-    app.appendChild(h('div', { class: 'page-head fade-in' }, [h('span', { class: 'eyebrow' }, [s.human + ' vs ' + s.computer + ' · ' + (tp ? tp.name : '') + ' · ' + (i + 1) + '/' + list.length]), h('h1', {}, [s.title]), h('p', { class: 'muted' }, [s.blurb])]));
+    app.appendChild(h('div', { class: 'page-head fade-in' }, [h('span', { class: 'eyebrow' }, [s.human + ' ' + (s.join || 'vs') + ' ' + s.computer + ' · ' + (tp ? tp.name : '') + ' · ' + (i + 1) + '/' + list.length]), h('h1', {}, [s.title]), h('p', { class: 'muted' }, [s.blurb])]));
     var stage = h('div', { class: 'card stage fade-in' });
-    var met = h('div', { class: 'metaphor' }, [h('div', { class: 'mh' }, ['Human / everyday']), h('div', { class: 'mh' }, ['Computer'])]);
+    var met = h('div', { class: 'metaphor' }, [h('div', { class: 'mh' }, [mh[0]]), h('div', { class: 'mh' }, [mh[1]])]);
     s.metaphor.forEach(function (m) { met.appendChild(h('div', {}, [m[0]])); met.appendChild(h('div', {}, [m[1]])); });
 
     var quiz = h('div', { class: 'quiz' }, [h('div', { class: 'q' }, ['✏️ Quick check: ' + s.quiz.q])]);
@@ -194,11 +225,11 @@
 
     app.appendChild(h('div', { class: 'sim-layout' }, [
       h('div', {}, [stage, h('div', { class: 'card', style: 'margin-top:20px' }, [quiz]),
-        h('div', { class: 'btns', style: 'margin-top:20px' }, [nxt ? h('a', { class: 'btn primary', href: '#/sim/' + nxt.id }, ['Next: ' + nxt.title + ' →']) : h('a', { class: 'btn primary', href: '#/theory/' + s.subject }, ['All done! Read the theories →'])])]),
+        h('div', { class: 'btns', style: 'margin-top:20px' }, [nxt ? h('a', { class: 'btn primary', href: '#/sim/' + nxt.id }, ['Next: ' + nxt.title + ' →']) : h('a', { class: 'btn primary', href: theoriesOf(s.subject).length ? '#/theory/' + s.subject : '#/subject/' + s.subject }, [theoriesOf(s.subject).length ? 'All done! Read the theories →' : 'All done! Back to ' + (sb ? sb.name : 'the subject') + ' →'])])]),
       h('aside', { class: 'side' }, [
         h('div', { class: 'card' }, [h('h3', {}, ['🔁 The metaphor']), met]),
         h('div', { class: 'card takeaway' }, [h('h3', {}, ['💡 Remember']), h('ul', {}, s.takeaways.map(function (t) { return h('li', { html: t.replace(/`([^`]+)`/g, '<code>$1</code>') }); }))]),
-        h('div', { class: 'card sec-note' }, [h('h3', {}, ['🛡️ Why it matters in security']), h('p', {}, [s.security])])
+        h('div', { class: 'card sec-note' }, [h('h3', {}, [s.noteTitle || '🛡️ Why it matters in security']), h('p', { html: s.security })])
       ])
     ]));
     window.SIM_MOUNT[s.id](stage, { done: function () { if (!prog.done[s.id]) { prog.done[s.id] = true; save(); toast('✔ Simulation complete: ' + s.title); } } });
@@ -209,6 +240,7 @@
     var sid = subj(a) && count(a) ? a : null, tab = sid ? b : a;
     if (!sid) { var owner = COMPARE.find(function (c) { return c.id === tab; }); sid = owner ? owner.subject : firstWith(count); }
     var C = comparesOf(sid), cur = C.find(function (c) { return c.id === tab; }) || C[0];
+    skin(sid);
     app.appendChild(head('⚖️ Side by side', 'Comparisons', 'The same idea in two worlds. If you understand the left column, you already understand the right one.'));
     app.appendChild(subjectTabs('compare', sid, count, ['table', 'tables']));
     var tabs = h('div', { class: 'tabs' }), wrap = h('div', { class: 'card fade-in', style: 'padding:10px' });
@@ -237,6 +269,7 @@
     sid = subj(sid) && count(sid) ? sid : firstWith(count);
     var sb = subj(sid);
     if (tid && !count(sid, tid)) tid = null;
+    skin(sid);
     app.appendChild(head('📜 Plain words', 'Theories', 'The big ideas behind each subject, each with an everyday picture you can remember.'));
     app.appendChild(subjectTabs('theory', sid, count, ['theory', 'theories']));
     if (sb.topics.filter(function (t) { return count(sid, t.id); }).length > 1) app.appendChild(topicChips('theory', sb, tid, count));
@@ -256,12 +289,14 @@
     if (t.widget === 'bits') kids.push(bitsWidget());
     if (t.widget === 'redcar') kids.push(redcarWidget());
     if (t.widget === 'toast') kids.push(toastWidget());
-    if (t.layers) kids.push(h('div', { class: 'layers' }, t.layers.map(function (l) { return h('div', {}, [h('b', {}, [l[0]]), h('span', {}, [l[1]]), h('span', { class: 'muted' }, [l[2]])]); })));
+    var W = window.THEORY_WIDGETS && window.THEORY_WIDGETS[t.widget];
+    if (W) kids.push(W(t));
+    if (t.layers) kids.push(h('div', { class: 'layers' + (t.layers.some(function (l) { return String(l[0]).length > 3; }) ? ' long' : '') }, t.layers.map(function (l) { return h('div', {}, [h('b', {}, [l[0]]), h('span', {}, [l[1]]), h('span', { class: 'muted' }, [l[2]])]); })));
     if (t.points) kids.push(h('ul', { class: 'points' }, t.points.map(function (p) { return h('li', { html: p }); })));
     var dAttrs = { class: 'more' }; if (t.moreOpen) dAttrs.open = '';
-    kids.push(h('details', dAttrs, [h('summary', {}, [t.moreTitle || 'In real security work']), h('p', {}, [t.more])]));
+    if (t.more) kids.push(h('details', dAttrs, [h('summary', {}, [t.moreTitle || 'In real security work']), h('p', { html: t.more })]));
     if (t.source) kids.push(h('p', { class: 'source', html: 'Source and credit: <a href="' + esc(t.source.url) + '" target="_blank" rel="noopener noreferrer">' + esc(t.source.text) + '</a>' }));
-    return h('div', { class: 'card theory fade-in' + (t.widget === 'redcar' || t.widget === 'toast' ? ' wide' : ''), id: 't-' + t.id, style: 'animation-delay:' + (i * 40) + 'ms' }, kids);
+    return h('div', { class: 'card theory fade-in' + (t.widget === 'redcar' || t.widget === 'toast' || t.wide ? ' wide' : '') + (isOld(t.subject) ? ' old' : ''), id: 't-' + t.id, style: 'animation-delay:' + (i * 40) + 'ms' }, kids);
   }
 
   function bitsWidget() {
@@ -495,15 +530,55 @@
     return wrap;
   }
 
+  /* a poet's or an artist's page, laid out like a page from an old book */
+  function person(id) {
+    var p = PEOPLE.find(function (x) { return x.id === id; });
+    if (!p) return notFound();
+    var sb = subj(p.subject), tp = topicOf(p), list = peopleOf(p.subject, p.topic), i = list.indexOf(p), nxt = list[(i + 1) % list.length];
+    skin(p.subject);
+    app.appendChild(h('a', { class: 'back', href: '#/subject/' + p.subject }, ['← ' + (sb ? sb.name : 'Subject') + (tp ? ' · ' + tp.name : '')]));
+    var folio = h('article', { class: 'card folio fade-in' });
+    folio.appendChild(h('header', { class: 'folio-head' }, [
+      h('div', { class: 'seal big', 'aria-hidden': 'true' }, [p.mark]),
+      h('div', {}, [
+        h('span', { class: 'eyebrow' }, [p.role]),
+        h('h1', {}, [p.name]),
+        p.native ? h('div', p.lang ? { class: 'native', lang: p.lang } : { class: 'native' }, [p.native]) : null,
+        h('div', { class: 'years' }, [p.years + ' · ' + p.place])
+      ])
+    ]));
+    folio.appendChild(h('p', { class: 'folio-tl drop' }, [p.tl]));
+    if (p.quote) folio.appendChild(h('blockquote', { class: 'folio-quote' }, [
+      p.quote.orig ? h('p', p.quote.lang ? { class: 'orig', lang: p.quote.lang } : { class: 'orig' }, [p.quote.orig]) : null,
+      h('p', {}, [p.quote.text]),
+      p.quote.by ? h('cite', {}, [p.quote.by]) : null
+    ]));
+    var cols = h('div', { class: 'folio-cols' });
+    cols.appendChild(h('section', {}, [h('h2', {}, ['❦ Life']), h('ol', { class: 'life' }, p.life.map(function (e) { return h('li', {}, [h('b', {}, [e[0]]), h('span', { html: e[1] })]); }))]));
+    var right = h('section', {}, [h('h2', {}, ['❦ ' + (p.worksTitle || 'Famous works')]), h('ul', { class: 'works' }, p.works.map(function (w) { return h('li', {}, [h('b', {}, [w[0]]), w[1] ? h('span', { class: 'yr' }, [w[1]]) : null, w[2] ? h('span', { class: 'muted', html: w[2] }) : null]); }))]);
+    if (p.books && p.books.length) {
+      right.appendChild(h('h2', {}, ['❦ ' + (p.booksTitle || 'Books & writings')]));
+      right.appendChild(h('ul', { class: 'works' }, p.books.map(function (w) { return h('li', {}, [h('b', {}, [w[0]]), w[1] ? h('span', { class: 'yr' }, [w[1]]) : null, w[2] ? h('span', { class: 'muted', html: w[2] }) : null]); })));
+    }
+    cols.appendChild(right);
+    folio.appendChild(cols);
+    if (p.fact) folio.appendChild(h('div', { class: 'folio-fact' }, [h('b', {}, ['Did you know? ']), h('span', { html: p.fact })]));
+    if (p.link) folio.appendChild(h('div', { class: 'btns', style: 'margin-top:16px' }, [h('a', { class: 'btn sm', href: p.link[1] }, [p.link[0]])]));
+    if (p.source) folio.appendChild(h('p', { class: 'source', html: 'Source: <a href="' + esc(p.source.url) + '" target="_blank" rel="noopener noreferrer">' + esc(p.source.text) + '</a>' }));
+    app.appendChild(folio);
+    if (nxt && nxt !== p) app.appendChild(h('div', { class: 'btns', style: 'margin-top:20px' }, [h('a', { class: 'btn primary', href: '#/person/' + nxt.id }, ['Next: ' + nxt.name + ' →']), h('a', { class: 'btn', href: '#/subject/' + p.subject }, ['All ' + (sb && sb.peopleWord ? sb.peopleWord : 'people')])]));
+  }
+
   function notFound() { app.appendChild(h('div', { class: 'card' }, [h('h2', {}, ['Page not found']), h('a', { class: 'btn', href: '#/' }, ['Go home'])])); }
 
   function route() {
     if (window.__simCleanup) window.__simCleanup();
     app.innerHTML = '';
+    skin(null);
     var p = (location.hash.replace(/^#\/?/, '') || '').split('/');
     var isHome = !p[0];
     if (!isHome) { window.Intro.unmount(); if (window.Intro3D && window.Intro3D.unmount) window.Intro3D.unmount(); introEl.hidden = true; introEl.innerHTML = ''; app.classList.remove('after-intro'); }
-    var nav = p[0] === 'sim' ? 'sims' : p[0] === 'subject' ? 'subjects' : (p[0] || 'home');
+    var nav = p[0] === 'sim' ? 'sims' : p[0] === 'subject' || p[0] === 'person' ? 'subjects' : (p[0] || 'home');
     document.querySelectorAll('[data-nav]').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-nav') === nav); });
     if (isHome) home();
     else if (p[0] === 'sims') sims(p[1], p[2]);
@@ -512,10 +587,11 @@
     else if (p[0] === 'sim') sim(p[1]);
     else if (p[0] === 'compare') compare(p[1], p[2]);
     else if (p[0] === 'theory') theory(p[1], p[2]);
+    else if (p[0] === 'person') person(p[1]);
     else notFound();
     window.scrollTo(0, 0);
-    var s = SIMS.find(function (x) { return x.id === p[1]; });
-    document.title = (s ? s.title + ' · ' : '') + 'Simulation';
+    var s = p[0] === 'sim' && SIMS.find(function (x) { return x.id === p[1]; }), pp = p[0] === 'person' && PEOPLE.find(function (x) { return x.id === p[1]; });
+    document.title = (s ? s.title + ' · ' : pp ? pp.name + ' · ' : '') + 'Simulation';
   }
   window.addEventListener('hashchange', route);
   route();

@@ -20,6 +20,13 @@ export class Galaxy {
     this.u = { uDissolve: { value: -0.06 }, uSpin: { value: 0 }, uTime: { value: 0 }, uScale: SC.uScale, uPR: SC.uPR, uLight: TH.uLight };
     this.dis = { u: this.u };
     this.count = count; this.spin = 0; this.ready = false;
+    /* labels; their spots turn with the stars (inner stars turn faster) */
+    this.labels = [];
+    const lab = (title, sub, x, z, dir, dist) => { const o = new THREE.Object3D(); o.position.set(x, 0, z); this.tilt.add(o); this.labels.push({ o, title, sub, base: [x, z], dir, dist }); };
+    const pitch = Math.tan(13 * Math.PI / 180), armAt = (rr) => Math.log(rr / 0.3) / pitch * 0.42;
+    lab('Bright core', 'old stars around a giant black hole', 0, 0, [0.62, -1], 96);
+    const ra = 2.05, ta = armAt(ra); lab('Spiral arm', 'young blue stars are born here', Math.cos(ta) * ra, Math.sin(ta) * ra, [0.2, 1], 46);
+    const rs = 1.5, ts = armAt(rs) + Math.PI / 2; lab('Our Sun', 'in the Milky Way it sits about halfway out', Math.cos(ts) * rs, Math.sin(ts) * rs, [-0.15, -1], 52);
   }
   /* the heavy part: placing every star (run once, in the background) */
   build() {
@@ -147,6 +154,10 @@ export class Galaxy {
     if (!frozen) this.spin += dt * 0.32;
     this.u.uSpin.value = this.spin; this.u.uTime.value = t;
     this.root.rotation.y = t * 0.03;
+    for (const l of this.labels) {
+      const [x, z] = l.base, rr = Math.hypot(x, z), a = this.spin * 0.55 / (rr + 0.35), cs = Math.cos(a), sn = Math.sin(a);
+      l.o.position.set(cs * x - sn * z, 0, sn * x + cs * z);
+    }
     if (camera && this.core) { this.core.mesh.quaternion.copy(this.tilt.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(camera.quaternion)); }
   }
 }

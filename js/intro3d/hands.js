@@ -69,29 +69,37 @@ function smoothNormals(g, iters) {
   g.attributes.normal.needsUpdate = true;
 }
 
+/* turn one joint of a finger (and everything after it) around the joint's own axis */
+const _ax = new THREE.Vector3(), _q = new THREE.Quaternion();
+const AX_X = new THREE.Vector3(1, 0, 0), AX_Y = new THREE.Vector3(0, 1, 0);
+function rotateChain(bones, chain, j, axisLocal, ang) {
+  const joint = bones[chain[j]];
+  _ax.copy(axisLocal).applyQuaternion(joint.quaternion).normalize();
+  _q.setFromAxisAngle(_ax, ang);
+  for (let k = j; k < chain.length; k++) {
+    const b = bones[chain[k]];
+    if (k > j) b.position.sub(joint.position).applyQuaternion(_q).add(joint.position);
+    b.quaternion.premultiply(_q);
+  }
+}
+/* bend every finger: curls in degrees per joint, spread in degrees (sideways) */
+function bend(bones, pose, flip) {
+  const sgn = flip ? -1 : 1;
+  for (const f of Object.keys(CHAINS)) {
+    const chain = CHAINS[f], d = pose[f];
+    if (!d) continue;
+    const curls = Array.isArray(d) ? d : d.curl, spread = Array.isArray(d) ? (pose.spread && pose.spread[f]) : d.spread;
+    const start = f === 'thumb' ? 0 : 1;
+    if (f !== 'thumb' && spread) rotateChain(bones, chain, 1, AX_Y, sgn * spread * D);
+    for (let i = 0; i < curls.length; i++) if (curls[i]) rotateChain(bones, chain, start + i, AX_X, -curls[i] * D);
+  }
+}
+
 function posed(gltf, pose, flip, iters) {
   const mesh = gltf.scene.getObjectByProperty('isSkinnedMesh', true);
   const bones = {};
   mesh.skeleton.bones.forEach((b) => { bones[b.name] = b; });
-  const sgn = flip ? -1 : 1;
-  const ax = new THREE.Vector3(), q = new THREE.Quaternion();
-  function rotateChain(chain, j, axisLocal, ang) {
-    const joint = bones[chain[j]];
-    ax.copy(axisLocal).applyQuaternion(joint.quaternion).normalize();
-    q.setFromAxisAngle(ax, ang);
-    for (let k = j; k < chain.length; k++) {
-      const b = bones[chain[k]];
-      if (k > j) b.position.sub(joint.position).applyQuaternion(q).add(joint.position);
-      b.quaternion.premultiply(q);
-    }
-  }
-  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
-  for (const f of Object.keys(CHAINS)) {
-    const chain = CHAINS[f], curls = pose[f];
-    const start = f === 'thumb' ? 0 : 1;
-    if (f !== 'thumb' && pose.spread && pose.spread[f]) rotateChain(chain, 1, Y, sgn * pose.spread[f] * D);
-    for (let i = 0; i < curls.length; i++) rotateChain(chain, start + i, X, -curls[i] * D);
-  }
+  bend(bones, pose, flip);
   gltf.scene.updateMatrixWorld(true);
 
   /* bake the skinned shape into a plain geometry */
@@ -112,8 +120,8 @@ function posed(gltf, pose, flip, iters) {
   const backRef = new THREE.Vector3(0, 1, 0).applyQuaternion(bones.wrist.getWorldQuaternion(new THREE.Quaternion()));
   if (back.dot(backRef) < 0) back.negate();
   const zAx = new THREE.Vector3().crossVectors(fwd, back).normalize();
-  const basis = new THREE.Matrix4().makeBasis(fwd, back, zAx).setPosition(tip);
-  g.applyMatrix4(basis.clone().invert());
+  const basis = new THREE.Matrix4().makeBasis(fwd, back, zAx).setPosition(tip), basisInv = basis.clone().invert();
+  g.applyMatrix4(basisInv);
 
   g = mergeVertices(g, 1e-4);
   const n0 = g.attributes.position.count;
@@ -127,25 +135,71 @@ function posed(gltf, pose, flip, iters) {
   if (window.HAND_DEBUG) console.log('hand verts', n, '->', n0, '->', g.attributes.position.count, 'tris', g.index ? g.index.count / 3 : -1);
   g.computeBoundingSphere();
   const len = tip.distanceTo(W);
-  return { geometry: g, length: len };
+  return { geometry: g, length: len, rig: makeRig(gltf.scene, bones, basis, basisInv, flip) };
 }
 
-const HAND_VERT = /* glsl */`
+/* A light rig for moving the fingers every frame.
+   Each finger bone becomes one segment; every particle follows its nearest one or two segments (simple skinning on the GPU). */
+function makeRig(scene, bones, basis, basisInv, flip) {
+  const rest = {};
+  for (const n of Object.keys(bones)) rest[n] = { p: bones[n].position.clone(), q: bones[n].quaternion.clone() };
+  const at = (n) => bones[n].getWorldPosition(new THREE.Vector3()).applyMatrix4(basisInv);
+  const segs = [];
+  for (const f of Object.keys(CHAINS)) {
+    const ch = CHAINS[f];
+    for (let k = 0; k < ch.length - 1; k++) segs.push({ bone: bones[ch[k]], a: at(ch[k]), b: at(ch[k + 1]) });
+  }
+  segs.push({ bone: bones.wrist, a: at('wrist'), b: at('middle-finger-metacarpal') });
+  segs.forEach((sg) => { sg.restInv = sg.bone.matrixWorld.clone().invert(); });
+  return { scene, bones, rest, segs, basis, basisInv, flip, mats: segs.map(() => new THREE.Matrix4()) };
+}
+/* pose the rig: the fixed pose plus extra bends, then one matrix per segment (rest shape -> moved shape, in the hand's frame) */
+function moveRig(rig, extra) {
+  const B = rig.bones;
+  for (const n of Object.keys(rig.rest)) { B[n].position.copy(rig.rest[n].p); B[n].quaternion.copy(rig.rest[n].q); }
+  bend(B, extra, rig.flip);
+  rig.scene.updateMatrixWorld(true);
+  rig.segs.forEach((sg, i) => { rig.mats[i].multiplyMatrices(rig.basisInv, sg.bone.matrixWorld).multiply(sg.restInv).multiply(rig.basis); });
+}
+/* which segments each particle follows: the nearest one, blended with the second nearest near joints and between fingers */
+function skinOf(pos, segs, n, R) {
+  const bone = new Float32Array(n * 2), bw = new Float32Array(n);
+  const p = new THREE.Vector3(), ab = new THREE.Vector3(), ap = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    p.fromArray(pos, i * 3);
+    let d1 = 1e9, d2 = 1e9, i1 = 0, i2 = 0;
+    for (let k = 0; k < segs.length; k++) {
+      const sg = segs[k];
+      ab.subVectors(sg.b, sg.a); ap.subVectors(p, sg.a);
+      const t = Math.max(0, Math.min(1, ap.dot(ab) / Math.max(1e-9, ab.lengthSq())));
+      const d = ap.addScaledVector(ab, -t).length();
+      if (d < d1) { d2 = d1; i2 = i1; d1 = d; i1 = k; } else if (d < d2) { d2 = d; i2 = k; }
+    }
+    bone[i * 2] = i1; bone[i * 2 + 1] = i2; bw[i] = 0.5 * Math.max(0, 1 - (d2 - d1) / R);
+  }
+  return { bone, bw };
+}
+
+const HAND_VERT = (nb) => /* glsl */`
 uniform float uTime; uniform float uScale; uniform float uPR; uniform float uSize; uniform float uHandLen;
 uniform float uForm; uniform float uBlow; uniform float uFade; uniform float uGlow; uniform float uOrbR; uniform vec3 uOrbPos;
-attribute vec3 aNrm; attribute vec4 aRnd;
+uniform mat4 uBones[${nb}];
+attribute vec3 aNrm; attribute vec4 aRnd; attribute vec2 aBone; attribute float aBW;
 varying vec3 vC; varying float vA;
 void main(){
   float L = uHandLen;
-  vec3 p = position;
+  /* the fingers move: each particle follows its finger bone (blended near the joints) */
+  mat4 sk = uBones[int(aBone.x + 0.5)] * (1.0 - aBW) + uBones[int(aBone.y + 0.5)] * aBW;
+  vec3 p = (sk * vec4(position, 1.0)).xyz;
+  vec3 nl = normalize(mat3(sk) * aNrm + vec3(1e-5));
   vec3 rd = normalize(vec3(aRnd.x - 0.5, aRnd.y - 0.5, aRnd.z - 0.5) + 1e-4);
   /* toward the wrist the hand thins out into drifting dust */
-  float wr = 1.0 - smoothstep(-L * 1.12, -L * 0.5, p.x);
+  float wr = 1.0 - smoothstep(-L * 1.12, -L * 0.5, position.x);
   float sway = 0.5 + 0.5 * sin(uTime * (0.5 + aRnd.y) + aRnd.x * 40.0);
   p += rd * L * wr * wr * (0.12 + 0.5 * aRnd.w) * (0.4 + 0.6 * sway) + vec3(-1.0, 0.0, 0.0) * L * wr * 0.25 * aRnd.w;
   /* a few particles lift off the skin and float away, so the hand looks alive */
-  float lift = step(0.93, aRnd.w), ph = fract(uTime * (0.06 + 0.1 * aRnd.x) + aRnd.y);
-  p += (aNrm * 0.6 + rd * 0.4) * L * lift * ph * 0.35;
+  float lift = step(0.965, aRnd.w), ph = fract(uTime * (0.06 + 0.1 * aRnd.x) + aRnd.y);
+  p += (nl * 0.6 + rd * 0.4) * L * lift * ph * 0.35;
   /* gathering: the particles fly in from a loose cloud as the hand forms */
   float f = clamp(uForm * 1.15 - aRnd.y * 0.15, 0.0, 1.0);
   p += rd * L * pow(1.0 - f, 2.0) * (1.2 + 2.4 * aRnd.w) + vec3(-L * 1.4, 0.0, 0.0) * pow(1.0 - f, 2.0);
@@ -156,7 +210,7 @@ void main(){
   float b = uBlow * (0.55 + 1.6 * aRnd.x);
   w.xyz += (away / dl * 0.8 + rd * 0.55) * b * 2.2 + vec3(0.0, 0.25, 0.0) * b * b;
   vec3 V = normalize(cameraPosition - w.xyz);
-  vec3 n = normalize(mat3(modelMatrix) * aNrm + vec3(1e-5));
+  vec3 n = normalize(mat3(modelMatrix) * nl + vec3(1e-5));
   float fv = dot(n, V);
   float lam = max(dot(n, normalize(vec3(-0.35, 0.8, 0.5))), 0.0);
   float rim = pow(1.0 - abs(fv), 2.2);
@@ -179,8 +233,8 @@ varying vec3 vC; varying float vA;
 ${OUT_GLSL}
 void main(){ vec2 c = gl_PointCoord - 0.5; float g = exp(-dot(c, c) * 12.0); gl_FragColor = pOut(vC, g * vA, 0.2); }`;
 
-/* cover a posed hand with particles: positions and normals in the hand's own frame */
-function handCloud(geometry, n, seed) {
+/* cover a posed hand with particles: positions and normals in the hand's own frame, plus which finger bones move them */
+function handCloud(geometry, n, seed, rig, len) {
   const holder = new THREE.Object3D(), mesh = new THREE.Mesh(geometry);
   holder.add(mesh);
   let s = seed;
@@ -192,8 +246,34 @@ function handCloud(geometry, n, seed) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aNrm', new THREE.BufferAttribute(nrm, 3));
   g.setAttribute('aRnd', new THREE.BufferAttribute(rnd4(n, seed), 4));
+  const sk = skinOf(pos, rig.segs, n, len * 0.07);
+  g.setAttribute('aBone', new THREE.BufferAttribute(sk.bone, 2));
+  g.setAttribute('aBW', new THREE.BufferAttribute(sk.bw, 1));
   return g;
 }
+
+/* how the fingers move on top of the fixed pose (degrees). A finger is [curl of each joint], a slow wave runs down each finger. */
+const FING = ['thumb', 'index', 'middle', 'ring', 'pinky'];
+function fingerMotion(out, t, cfg, enter, touch, blow) {
+  const far = 1 - enter;
+  FING.forEach((f, i) => {
+    const o = out[f] || (out[f] = { curl: [0, 0, 0], spread: 0 });
+    const amp = cfg.amp[i], w = cfg.speed * (1 + i * 0.12), ph = i * 1.3 + cfg.phase;
+    for (let j = 0; j < 3; j++) {
+      const wave = amp * Math.sin(t * w - ph - j * 0.55) * (j === 0 ? 0.7 : 1);
+      const breath = cfg.breath * Math.sin(t * 0.55 + cfg.phase);
+      o.curl[j] = cfg.far[i] * far * (j === 0 ? 0.8 : 1) + wave + breath + cfg.touch[i] * touch - 22 * blow;
+    }
+    o.spread = cfg.spread * Math.sin(t * 0.4 + i + cfg.phase) * (f === 'thumb' ? 0 : 1) - 2.5 * far + 11 * blow;
+  });
+  return out;
+}
+const MOVE = {
+  /* the reaching hand: far away it is relaxed, close to the nucleus the index finger stretches out and presses forward */
+  reach: { amp: [3.2, 3, 5.2, 5.8, 6.4], speed: 1.05, phase: 0, breath: 2, spread: 2, far: [8, 24, 16, 12, 10], touch: [2, -6, 4, 4, 4] },
+  /* the resting hand: fingers droop and lift slowly; at the touch they lift toward the light */
+  limp: { amp: [4, 6.5, 7, 7.6, 8.2], speed: 0.72, phase: 2.2, breath: 3, spread: 2.5, far: [6, 18, 14, 12, 10], touch: [-3, -12, -6, -5, -5] }
+};
 
 export class Hands {
   constructor(count) {
@@ -208,6 +288,7 @@ export class Hands {
     this.left = null; this.right = null;
     this.len = 0.19;
     this.iters = 2;
+    this.moveL = {}; this.moveR = {};
   }
   async load(base) {
     const loader = new GLTFLoader();
@@ -216,43 +297,55 @@ export class Hands {
     const L = posed(gl, POSES.limp, true, it), R = posed(gr, POSES.reach, false, it);
     this.len = (L.length + R.length) / 2;
     this.u.uHandLen.value = this.len;
-    const mat = premult(new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: HAND_VERT, fragmentShader: HAND_FRAG }));
-    this.left = new THREE.Points(handCloud(L.geometry, this.count, 1234), mat);
-    this.right = new THREE.Points(handCloud(R.geometry, this.count, 5678), mat);
+    /* one material per hand: the same settings, but each hand has its own finger bones */
+    const mat = (rig) => premult(new THREE.ShaderMaterial({ uniforms: Object.assign({ uBones: { value: rig.mats } }, this.u), vertexShader: HAND_VERT(rig.segs.length), fragmentShader: HAND_FRAG }));
+    this.rigL = L.rig; this.rigR = R.rig;
+    this.left = new THREE.Points(handCloud(L.geometry, this.count, 1234, L.rig, this.len), mat(L.rig));
+    this.right = new THREE.Points(handCloud(R.geometry, this.count, 5678, R.rig, this.len), mat(R.rig));
     this.left.frustumCulled = this.right.frustumCulled = false;
     L.geometry.dispose(); R.geometry.dispose();
     this.group.add(this.left, this.right);
     this.ready = true;
+    this.animate(0, 1, 0, 0);
     return this;
   }
   /* place both hands so their index fingertips sit `gap` away from the orb surface.
      angle tilts the line between them (portrait screens use a diagonal). */
-  place(orbPos, orbR, gap, scale, t, angle, pull) {
+  place(orbPos, orbR, gap, scale, t, angle, pull, enter) {
     if (!this.ready) return;
-    const s = scale / this.len;
+    const s = scale / this.len, far = 1 - (enter == null ? 1 : enter);
     const dir = new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0);
     const bob = (k) => Math.sin(t * 0.9 + k) * 0.012 * scale;
-    /* right hand: comes from the right (or upper right), points back toward the orb, palm down */
+    /* right hand: comes from the right (or upper right) on a gentle curve, points back toward the orb, palm down */
     const rp = orbPos.clone().addScaledVector(dir, orbR + gap + (pull || 0));
-    rp.y += bob(0) + 0.06 * scale;
+    rp.y += bob(0) + 0.06 * scale + far * far * 0.5 * scale;
     this.right.position.copy(rp);
     this.right.scale.setScalar(s);
-    this.right.quaternion.copy(this._q(dir.clone().negate(), new THREE.Vector3(0, 1, 0.55), -0.08));
-    /* left hand: comes from the left (or lower left), relaxed */
+    this.right.quaternion.copy(this._q(dir.clone().negate(), new THREE.Vector3(0, 1, 0.55), -0.08 + 0.035 * Math.sin(t * 0.7) - 0.3 * far, 0.06 * Math.sin(t * 0.55 + 1.0) + 0.35 * far, 0.32 * far));
+    /* left hand: comes from the left (or lower left) on a curve from below, relaxed */
     const lp = orbPos.clone().addScaledVector(dir, -(orbR + gap + (pull || 0)));
-    lp.y += bob(2.1) - 0.05 * scale;
+    lp.y += bob(2.1) - 0.05 * scale - far * far * 0.45 * scale;
     this.left.position.copy(lp);
     this.left.scale.setScalar(s);
-    this.left.quaternion.copy(this._q(dir.clone(), new THREE.Vector3(0, 1, 0.75), 0.12));
+    this.left.quaternion.copy(this._q(dir.clone(), new THREE.Vector3(0, 1, 0.75), 0.12 + 0.04 * Math.sin(t * 0.6 + 2.0) + 0.25 * far, 0.07 * Math.sin(t * 0.5 + 0.3) - 0.3 * far, -0.32 * far));
   }
-  _q(pointing, upHint, pitch) {
+  /* pitch: tilt up or down; roll: turn around the pointing direction; yaw: turn sideways (around the vertical) */
+  _q(pointing, upHint, pitch, roll, yaw) {
     const x = pointing.clone().normalize();
-    /* pitch: bend the hand slightly down (negative) or up around its side axis */
     const z0 = new THREE.Vector3().crossVectors(x, upHint).normalize();
     x.applyAxisAngle(z0, pitch);
     const y = upHint.clone().sub(x.clone().multiplyScalar(upHint.dot(x))).normalize();
     const z = new THREE.Vector3().crossVectors(x, y);
-    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+    if (roll) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), roll));
+    if (yaw) q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw));
+    return q;
+  }
+  /* living fingers. enter: 0 far away .. 1 at the nucleus; touch: 0..1 the moment of touching; blow: 0..1 the big bang */
+  animate(t, enter, touch, blow) {
+    if (!this.ready) return;
+    moveRig(this.rigR, fingerMotion(this.moveR, t, MOVE.reach, enter, touch, blow));
+    moveRig(this.rigL, fingerMotion(this.moveL, t, MOVE.limp, enter, touch, blow));
   }
   /* glow: light from the nucleus; form: 0 = loose dust, 1 = a whole hand; blow: 0..1 blown apart; fade: overall */
   update(t, orbPos, orbR, glow, form, blow, fade) {

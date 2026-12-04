@@ -75,7 +75,7 @@ async function engine() {
 
   const N = mobile ? 12000 : 30000;
   const orb = new Orb(mobile ? 4000 : 9000);
-  const hands = new Hands(mobile ? 10000 : 26000); hands.iters = 1;
+  const hands = new Hands(mobile ? 12000 : 32000); hands.iters = 1;
   const particles = new Particles(N, mobile ? 1 : 2);
   const scenes = [new Computer(mobile), new Galaxy(mobile ? 32000 : 80000), new Earth(mobile), new DNA(mobile), new Brain(mobile)];
   scene.add(orb.group, hands.group, particles.group);
@@ -144,8 +144,13 @@ export async function mount(sec) {
   const { renderer, scene, camera, orb, hands, particles, scenes, flash, ring, N, canvas } = eng;
   sec.insertBefore(canvas, sec.firstChild);
   const [computer, galaxy, earth] = scenes;
-  const labelEls = computer.labels.map((l) => { const s = el('span', '', '<b>' + l.title + '</b><i> ' + l.sub + '</i>'); labelsBox.appendChild(s); return s; });
-  const leaders = labelEls.map(() => { const line = document.createElementNS(SVGNS, 'line'), dot = document.createElementNS(SVGNS, 'circle'); dot.setAttribute('r', '2.5'); leaderSvg.appendChild(line); leaderSvg.appendChild(dot); return { line, dot }; });
+  /* short labels for every scene (the laptop's parts, the galaxy's core, Earth's day and night side, DNA, nerve cells) */
+  const labelSets = scenes.map((s) => (s.labels || []).map((l) => {
+    const e = el('span', '', '<b>' + l.title + '</b><i> ' + l.sub + '</i>'); e.hidden = true; labelsBox.appendChild(e);
+    const line = document.createElementNS(SVGNS, 'line'), dot = document.createElementNS(SVGNS, 'circle'); dot.setAttribute('r', '2.5');
+    line.style.display = dot.style.display = 'none'; leaderSvg.appendChild(line); leaderSvg.appendChild(dot);
+    return { l, e, line, dot, w: 0, h: 0 };
+  }));
   META.forEach((m, j) => { const b = el('button'); b.type = 'button'; b.setAttribute('aria-label', 'Show ' + m.title); b.addEventListener('click', () => jump(j)); capDots.appendChild(b); });
   buildRest();
 
@@ -360,15 +365,17 @@ export async function mount(sec) {
       const handScale = Math.min(2.0, Math.max(1.25, halfW * 0.95));
       const enter = easeOut(clamp((pS - 0.38) / 0.62, 0, 1));
       const form = easeOut(clamp((pS - 0.3) / 0.58, 0, 1));
-      let gap = lerp(halfW * 1.25 + handScale * 1.2, 0.012, enter), pull = 0, fade = 1, glow = smooth((pS - 0.6) / 0.4), blow = 0;
+      let gap = lerp(halfW * 1.25 + handScale * 1.2, 0.012, enter), pull = 0, fade = 1, glow = smooth((pS - 0.6) / 0.4), blow = 0, touchK = 0;
       if (phase === 'touch') {
         const k = clamp((now - tTouch) / 0.95, 0, 1);
+        touchK = k;
         orb.touch(now - tTouch, new THREE.Vector3(1, 0.1, 0.2), new THREE.Vector3(-1, -0.1, 0.2));
         energy = 1 + 1.4 * k * k; R = Rf * (1 + 0.06 * Math.sin(k * 30) * k); glow = 1 + k;
         if (k >= 1) bang(now);
       }
       if (phase === 'bang') {
         const k = now - tBang;
+        touchK = 1;
         pull = easeOut(clamp(k / 1.6, 0, 1)) * halfW * 0.25; fade = clamp(1 - k / 2.4, 0, 1); glow = Math.max(0, 1.6 - k * 2.5);
         blow = easeOut(clamp(k / 2.0, 0, 1));
         orb.group.visible = false;
@@ -383,7 +390,8 @@ export async function mount(sec) {
       }
       orb.update(now, R, energy, clamp(1 - g * 1.4, 0, 1), camera);
       hands.group.visible = (enter > 0.001 || form > 0.02) && fade > 0.001;
-      hands.place(new THREE.Vector3(0, 0, 0), R, gap, handScale, now, angle, pull);
+      hands.place(new THREE.Vector3(0, 0, 0), R, gap, handScale, now, angle, pull, enter);
+      if (hands.group.visible) hands.animate(now, enter, touchK, blow);
       hands.update(now, new THREE.Vector3(0, 0, 0), R, glow * energy, form, blow, fade);
       particles.update(now);
       return;
@@ -409,17 +417,19 @@ export async function mount(sec) {
       } else if (queued >= 0 && queued !== cur) { const q = queued; queued = -1; go(q, now); }
     }
     /* animate visible scenes */
+    let wantLabels = -1;
     scenes.forEach((s, i) => {
       if (!s.root.visible) return;
       const assembling = inTransition && i === nxt;
       const leaving = inTransition && i === cur;
       const local = i === cur && !inTransition ? (debugLocal >= 0 ? debugLocal : now - holdStart) : -1;
       if (s === galaxy) s.update(now, dt, local, assembling || leaving, camera);
-      else if (s === computer) { const x = s.update(now, dt, local); labelsOn(i === cur && !inTransition && x > 0.82); }
-      else s.update(now, dt, local);
+      if (s === computer) { const x = s.update(now, dt, local); if (i === cur && !inTransition && x > 0.82) wantLabels = i; }
+      else if (s !== galaxy) s.update(now, dt, local);
+      if (s !== computer && i === cur && !inTransition && local > 1.2 && local < META[i].hold - 0.4 && labelSets[i].length) wantLabels = i;
       s.root.updateMatrixWorld(true);
     });
-    if (!(cur === 0 && !inTransition)) labelsOn(false);
+    labelsOn(wantLabels);
     /* camera */
     if (camTo) {
       const k = easeInOut((now - camT0) / camDur);
@@ -432,7 +442,7 @@ export async function mount(sec) {
       camera.lookAt(camTgt);
     }
     particles.update(now);
-    if (labelsShown) placeLabels();
+    if (labelScene >= 0) placeLabels();
   }
 
   function bang(now) {
@@ -460,29 +470,55 @@ export async function mount(sec) {
     go(0, now);
   }
 
-  /* labels for the laptop parts */
-  let labelsShown = false;
-  function labelsOn(v) { if (v !== labelsShown) { labelsShown = v; labelsBox.classList.toggle('on', v); } }
-  const lv = new THREE.Vector3(), lv2 = new THREE.Vector3(), rightV = new THREE.Vector3();
-  const lsize = [];
-  let lW = 0;
+  /* labels: one set per scene, only the current scene's set is shown */
+  let labelScene = -1;
+  function labelsOn(i) {
+    if (i === labelScene) return;
+    if (labelScene >= 0) labelSets[labelScene].forEach((L) => { L.e.hidden = true; L.line.style.display = L.dot.style.display = 'none'; });
+    labelScene = i;
+    if (i >= 0) labelSets[i].forEach((L) => { L.e.hidden = false; L.line.style.display = L.dot.style.display = ''; });
+    labelsBox.classList.remove('on');
+    if (i >= 0) { void labelsBox.offsetWidth; labelsBox.classList.add('on'); }
+  }
+  const lv = new THREE.Vector3(), lv2 = new THREE.Vector3(), rightV = new THREE.Vector3(), lc = new THREE.Vector3(), lvd = new THREE.Vector3();
+  let lW = 0, lKeep = -1;
   function placeLabels() {
-    if (lW !== W) { lsize.length = 0; lW = W; }
-    /* narrow screens: short labels in two columns beside the laptop, so they never cover it */
+    const sc = scenes[labelScene], set = labelSets[labelScene];
+    if (lW !== W) { labelSets.forEach((st) => st.forEach((L) => { L.w = 0; })); lW = W; lKeep = -1; }
+    /* narrow screens: short labels in two columns beside the picture, so they never cover it */
     const side = W < 900;
     let cx = W / 2, half = 0;
     if (side) {
-      computer.root.getWorldPosition(lv); lv2.copy(lv); lv.project(camera); cx = (lv.x * 0.5 + 0.5) * W;
-      rightV.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(computer.radius * 0.62);
+      sc.root.getWorldPosition(lv); lv2.copy(lv); lv.project(camera); cx = (lv.x * 0.5 + 0.5) * W;
+      rightV.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(sc.radius * 0.62);
       lv2.add(rightV).project(camera); half = Math.abs((lv2.x * 0.5 + 0.5) * W - cx);
     }
-    const items = computer.labels.map((l, i) => {
-      l.o.getWorldPosition(lv); lv.project(camera);
+    sc.root.getWorldPosition(lc);
+    lv.copy(lc).project(camera);
+    const lcx = (lv.x * 0.5 + 0.5) * W, lcy = (-lv.y * 0.5 + 0.5) * H, items = [];
+    /* wide screens: keep labels clear of the headline and text on the left */
+    if (!side && lKeep < 0) { lKeep = 0; hero.querySelectorAll('h1, p').forEach((e) => { lKeep = Math.max(lKeep, e.getBoundingClientRect().right + 18); }); lKeep = Math.min(lKeep, W * 0.5); }
+    set.forEach((L, i) => {
+      L.l.o.getWorldPosition(lv);
+      /* a label on a globe hides while its spot is on the far side */
+      let show = true;
+      if (L.l.surf) { lvd.subVectors(camera.position, lv).normalize(); show = lv2.subVectors(lv, lc).normalize().dot(lvd) > 0.15; }
+      L.e.style.visibility = L.line.style.visibility = L.dot.style.visibility = show ? '' : 'hidden';
+      if (!show) return;
+      lv.project(camera);
       const ax = (lv.x * 0.5 + 0.5) * W, ay = (-lv.y * 0.5 + 0.5) * H;
-      if (!lsize[i] || !lsize[i][0]) lsize[i] = [labelEls[i].offsetWidth, labelEls[i].offsetHeight];
-      const w = lsize[i][0] || 120, h = lsize[i][1] || 22;
-      if (side) { const sd = ax < cx ? -1 : 1; return { i, ax, ay, w, h, sd, x: sd < 0 ? Math.max(10 + w / 2, cx - half - 14 - w / 2) : Math.min(W - 10 - w / 2, cx + half + 14 + w / 2), y: ay }; }
-      return { i, ax, ay, w, h, sd: 0, x: ax, y: ay - 26 - h / 2 };
+      if (!L.w) { L.w = L.e.offsetWidth; L.h = L.e.offsetHeight; }
+      const w = L.w || 120, h = L.h || 22;
+      if (side) { const sd = ax < cx ? -1 : 1; items.push({ i, ax, ay, w, h, sd, x: sd < 0 ? Math.max(10 + w / 2, cx - half - 14 - w / 2) : Math.min(W - 10 - w / 2, cx + half + 14 + w / 2), y: ay }); }
+      else {
+        /* wide screens: each label sits a short way from its point, in the direction the scene asks for
+           ('out' = away from the middle of the picture), so it points at the part without covering it */
+        let dx = 0, dy = -1;
+        if (L.l.dir === 'out') { const ox = ax - lcx, oy = ay - lcy, ol = Math.hypot(ox, oy); if (ol > 24) { dx = ox / ol; dy = oy / ol; } }
+        else if (L.l.dir) { const dl = Math.hypot(L.l.dir[0], L.l.dir[1]) || 1; dx = L.l.dir[0] / dl; dy = L.l.dir[1] / dl; }
+        const D = L.l.dist || 26, px = ax + dx * D, py = ay + dy * D, hor = Math.abs(dx) > 0.55 ? Math.sign(dx) : 0;
+        items.push({ i, ax, ay, w, h, sd: 0, hor, x: hor ? px + hor * w / 2 : px, y: hor ? py : py + Math.sign(dy || -1) * h / 2 });
+      }
     });
     /* nudge labels apart so none of them overlap */
     for (let pass = 0; pass < 10; pass++) {
@@ -495,10 +531,10 @@ export async function mount(sec) {
     }
     const top = W < 900 ? 70 : 84;
     items.forEach((it) => {
-      const x = clamp(it.x, it.w / 2 + 8, W - it.w / 2 - 8), y = clamp(it.y, top + it.h / 2, H - it.h / 2 - 8);
-      labelEls[it.i].style.transform = 'translate(' + (x - it.w / 2).toFixed(0) + 'px,' + (y - it.h / 2).toFixed(0) + 'px)';
-      const ex = it.sd < 0 ? x + it.w / 2 : it.sd > 0 ? x - it.w / 2 : x;
-      const ey = it.sd ? y : y < it.ay ? y + it.h / 2 : y - it.h / 2, L = leaders[it.i];
+      const x = clamp(it.x, it.w / 2 + 8 + (side ? 0 : Math.max(0, lKeep)), W - it.w / 2 - 8), y = clamp(it.y, top + it.h / 2, H - it.h / 2 - 8);
+      set[it.i].e.style.transform = 'translate(' + (x - it.w / 2).toFixed(0) + 'px,' + (y - it.h / 2).toFixed(0) + 'px)';
+      const ex = it.sd < 0 || it.hor < 0 ? x + it.w / 2 : it.sd > 0 || it.hor > 0 ? x - it.w / 2 : x;
+      const ey = it.sd || it.hor ? y : y < it.ay ? y + it.h / 2 : y - it.h / 2, L = set[it.i];
       L.line.setAttribute('x1', it.ax.toFixed(1)); L.line.setAttribute('y1', it.ay.toFixed(1)); L.line.setAttribute('x2', ex.toFixed(1)); L.line.setAttribute('y2', ey.toFixed(1));
       L.dot.setAttribute('cx', it.ax.toFixed(1)); L.dot.setAttribute('cy', it.ay.toFixed(1));
     });
@@ -520,6 +556,9 @@ export async function mount(sec) {
     scenes.forEach((s) => s.root.updateMatrixWorld(true));
     renderer.render(scene, camera);
     if (pre.parentNode) pre.remove();
+    /* still pictures keep their labels (the laptop is shown closed, so it has none) */
+    labelsOn(i > 0 && scenes[i].ready !== false && labelSets[i].length ? i : -1);
+    if (labelScene >= 0) placeLabels();
   }
 
   /* ---- wiring ---- */
@@ -538,7 +577,7 @@ export async function mount(sec) {
   if (reduce) on(window, 'intro3d-built', () => renderStatic());
   themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
   if (io) io.observe(sec);
-  if (/[?&]debug\b/.test(location.search)) window.__intro = { skip: () => skipIntro(), jump: (j) => jump(j), hold: (v) => { debugHold = !!v; }, local: (v) => { debugLocal = v; }, pre: (v) => { if (phase === 'idle') { p = v; pS = v; hint.classList.remove('on'); } }, rate: (v) => { debugRate = v; }, state: () => ({ phase, cur, nxt, inTransition, pS }) };
+  if (/[?&]debug\b/.test(location.search)) window.__intro = { skip: () => skipIntro(), jump: (j) => jump(j), hold: (v) => { debugHold = !!v; }, local: (v) => { debugLocal = v; }, pre: (v) => { if (phase === 'idle') { p = v; pS = v; hint.classList.remove('on'); } }, rate: (v) => { debugRate = v; }, parts: { hands, orb, scenes, camera }, state: () => ({ phase, cur, nxt, inTransition, pS }) };
   const onScroll = () => { document.body.classList.toggle('over-intro', window.scrollY < sec.offsetHeight - 70); };
   on(window, 'scroll', onScroll, { passive: true }); onScroll();
   on(document, 'visibilitychange', () => { if (document.hidden) visible = false; else { visible = true; run(); } });

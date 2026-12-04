@@ -38,7 +38,7 @@ vec4 pOut(vec3 col, float a, float glowA){
 
 const CLOUD_VERT = /* glsl */`
 uniform float uTime; uniform float uDissolve; uniform float uScale; uniform float uPR; uniform float uSize; uniform float uFade; uniform float uX;
-uniform vec3 uSun; uniform float uPulseFreq; uniform float uPulseSpeed; uniform float uJitter; uniform float uEdge; uniform vec3 uEdgeCol;
+uniform vec3 uSun; uniform float uPulseFreq; uniform float uPulseSpeed; uniform float uPulseGain; uniform float uJitter; uniform float uEdge; uniform vec3 uEdgeCol;
 uniform float uBack; uniform float uMaxPx;
 #ifdef EXPLODE
 attribute vec3 aPos2; attribute vec2 aDel;
@@ -92,7 +92,7 @@ void main(){
   } else if (kind > 4.5 && kind < 5.5) {     /* 5: a lit path with signals racing along it (arc = distance along it) */
     float h = fract(arc * uPulseFreq - uTime * uPulseSpeed);
     float pk = smoothstep(0.86, 0.985, h) * (1.0 - smoothstep(0.985, 1.0, h));
-    col = aCol * (0.22 + 0.8 * lam + 0.45 * fr * fr) + col2 * pk * 1.7; big = pk * 0.6;
+    col = aCol * (0.22 + 0.8 * lam + 0.45 * fr * fr) + col2 * pk * uPulseGain; big = pk * 0.6;
   } else if (kind > 5.5 && kind < 6.5) {     /* 6: a glowing route with packets (arc = route number + position along it) */
     float rid = floor(arc), t = fract(arc), sp = 0.22 + fract(rid * 0.37) * 0.25;
     float h = fract(t - uTime * sp - rid * 0.13);
@@ -136,7 +136,7 @@ export function rnd4(n, seed) {
    opts.shared: uniforms to share with other clouds of the same scene (uDissolve, uTime, uX, uFade ...) */
 export class Cloud {
   constructor(data, opts) {
-    const o = Object.assign({ size: 0.011, gain: 1, glowA: 0.22, jitter: 0.0015, edge: 0.9, edgeCol: [0.55, 0.7, 1.0], pulseFreq: 1, pulseSpeed: 0.3, sun: SUN, seed: 1, back: 1, innerA: 0.25, maxPx: 7 }, opts || {});
+    const o = Object.assign({ size: 0.011, gain: 1, glowA: 0.22, jitter: 0.0015, edge: 0.9, edgeCol: [0.55, 0.7, 1.0], pulseFreq: 1, pulseSpeed: 0.3, pulseGain: 1.7, sun: SUN, seed: 1, back: 1, innerA: 0.25, maxPx: 7 }, opts || {});
     const n = data.pos.length / 3; this.n = n;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(data.pos, 3));
@@ -156,7 +156,7 @@ export class Cloud {
     g.setAttribute('aRnd', new THREE.BufferAttribute(data.rnd || rnd4(n, o.seed), 4));
     this.u = Object.assign({
       uTime: { value: 0 }, uDissolve: { value: -0.06 }, uSize: { value: o.size }, uFade: { value: 1 }, uX: { value: 0 },
-      uSun: { value: o.sun.clone() }, uPulseFreq: { value: o.pulseFreq }, uPulseSpeed: { value: o.pulseSpeed }, uJitter: { value: o.jitter },
+      uSun: { value: o.sun.clone() }, uPulseFreq: { value: o.pulseFreq }, uPulseSpeed: { value: o.pulseSpeed }, uPulseGain: { value: o.pulseGain }, uJitter: { value: o.jitter },
       uEdge: { value: o.edge }, uEdgeCol: { value: new THREE.Vector3(...o.edgeCol) }, uGain: { value: o.gain }, uGlowA: { value: o.glowA },
       uBack: { value: o.back }, uInnerA: { value: o.innerA }, uMaxPx: { value: o.maxPx },
       uScale: SC.uScale, uPR: SC.uPR, uLight: TH.uLight

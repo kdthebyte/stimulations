@@ -84,6 +84,15 @@ function batteryTexture() {
   });
 }
 
+/* a closed rounded rectangle in the XZ plane: the path for the bright edge lines that make the outline easy to read */
+function rrectTube(w, d, r, tube) {
+  const pts = [], n = 5, hx = w / 2 - r, hz = d / 2 - r;
+  [[hx, hz, 0], [-hx, hz, 0.5], [-hx, -hz, 1], [hx, -hz, 1.5]].forEach(([cx, cz, a0]) => {
+    for (let k = 0; k <= n; k++) { const a = (a0 + k / n * 0.5) * Math.PI; pts.push(new THREE.Vector3(cx + Math.cos(a) * r, 0, cz + Math.sin(a) * r)); }
+  });
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.2), 240, tube, 6, true);
+}
+
 const HIDDEN = new THREE.MeshBasicMaterial({ visible: false });
 const c3 = (hex, k) => { const c = new THREE.Color(hex); return [c.r * (k || 1), c.g * (k || 1), c.b * (k || 1)]; };
 
@@ -99,7 +108,7 @@ export class Computer {
     this.meshes = [];
     this.su = { uDissolve: { value: -0.06 }, uTime: { value: 0 }, uX: { value: 0 } };
     this.build(mobile);
-    this.particles(mobile ? 34000 : 72000);
+    this.particles(mobile ? 48000 : 115000);
     this.x = 0;
   }
   /* a surface description: display colour (or a picture), how it is lit, how many particles it gets */
@@ -133,6 +142,7 @@ export class Computer {
     const bat = this.mat({ tex: batteryTexture(), texMul: 1.6, weight: 1.1 });
     const screen = this.mat({ tex: screenTexture(), texMul: 1.0, kind: 0, weight: 3.4 });
     const seg = mobile ? 3 : 5;
+    const edge = this.mat({ col: [0.95, 0.97, 1.0], weight: 2.6 }), edgeLit = this.mat({ col: [0.72, 0.78, 1.0], kind: 0, weight: 2.2 });
 
     const root = this.root;
     const base = new THREE.Group(); root.add(base);
@@ -141,26 +151,27 @@ export class Computer {
     /* bottom case */
     const pBottom = this.part('bottom', V(0, -1.15, 0.1), new THREE.Euler(0.05, 0, 0)); base.add(pBottom);
     this.add(pBottom, new RoundedBoxGeometry(3.1, 0.07, 2.15, seg, 0.035), alu, V(0, 0.035, 0));
+    this.add(pBottom, rrectTube(3.1, 2.15, 0.08, 0.009), edge, V(0, 0.05, 0));
     for (const sx of [-1.25, 1.25]) for (const sz of [-0.85, 0.85]) this.add(pBottom, new THREE.CylinderGeometry(0.07, 0.07, 0.02, 20), plastic, V(sx, -0.008, sz));
 
     /* battery */
     const pBat = this.part('battery', V(0, -0.62, 0.42), null, true); base.add(pBat);
     this.add(pBat, new RoundedBoxGeometry(2.3, 0.055, 0.86, 2, 0.02), bat, V(0, 0.1, 0.48));
-    this.labelAt(pBat, V(0, 0.14, 0.48), 'Battery', 'power to keep going');
+    this.labelAt(pBat, V(0, 0.14, 0.48), 'Battery', 'power to keep going', [0.25, 1], 46);
 
     /* logic board with CPU, RAM, SSD */
     const pBoard = this.part('board', V(0, -0.06, -0.32), null, true); base.add(pBoard);
     this.add(pBoard, new THREE.BoxGeometry(2.6, 0.02, 0.74), pcb, V(0, 0.09, -0.5));
     this.add(pBoard, new THREE.BoxGeometry(0.42, 0.02, 0.42), this.mat({ col: [0.25, 0.55, 0.38] }), V(0.15, 0.11, -0.52), pcbCol);
     this.add(pBoard, new RoundedBoxGeometry(0.3, 0.03, 0.3, 2, 0.008), silver, V(0.15, 0.135, -0.52));
-    this.labelAt(pBoard, V(0.15, 0.16, -0.52), 'CPU', 'the brain');
+    this.labelAt(pBoard, V(0.15, 0.16, -0.52), 'CPU', 'the brain', [1, 0.15], 70);
     for (let i = 0; i < 4; i++) this.add(pBoard, new THREE.BoxGeometry(0.14, 0.02, 0.1), chip, V(-0.42 - (i % 2) * 0.17, 0.11, -0.66 + Math.floor(i / 2) * 0.24));
-    this.labelAt(pBoard, V(-0.5, 0.13, -0.54), 'RAM', 'short-term memory');
+    this.labelAt(pBoard, V(-0.5, 0.13, -0.54), 'RAM', 'short-term memory', [-1, 0.25], 56);
     this.add(pBoard, new THREE.BoxGeometry(0.62, 0.012, 0.17), this.mat({ col: [0.2, 0.5, 0.38] }), V(0.85, 0.105, -0.3));
     this.add(pBoard, new THREE.BoxGeometry(0.2, 0.018, 0.13), chip, V(0.75, 0.118, -0.3));
     this.add(pBoard, new THREE.BoxGeometry(0.2, 0.018, 0.13), chip, V(1.0, 0.118, -0.3));
     this.add(pBoard, new THREE.BoxGeometry(0.06, 0.012, 0.12), gold, V(1.13, 0.105, -0.3));
-    this.labelAt(pBoard, V(0.88, 0.13, -0.3), 'SSD', 'long-term memory');
+    this.labelAt(pBoard, V(0.88, 0.13, -0.3), 'SSD', 'long-term memory', [1, 0.35], 44);
     for (let i = 0; i < 6; i++) this.add(pBoard, new THREE.BoxGeometry(0.07, 0.03, 0.05), chip, V(0.55 + i * 0.09, 0.115, -0.75));
     this.add(pBoard, new THREE.BoxGeometry(0.14, 0.04, 0.1), silver, V(-1.12, 0.12, -0.6));
     this.add(pBoard, new THREE.BoxGeometry(0.14, 0.04, 0.1), silver, V(1.12, 0.12, -0.72));
@@ -182,12 +193,14 @@ export class Computer {
       const b = new THREE.BoxGeometry(0.16, 0.006, 0.045); b.translate(0.14, 0, 0); b.rotateX(0.5); b.rotateY(i / 11 * Math.PI * 2);
       this.add(blades, b, black, V(0, 0, 0), null, { weight: 1.6 });
     }
-    this.labelAt(pCool, V(-0.85, 0.2, -0.55), 'Fan', 'keeps it cool');
+    this.labelAt(pCool, V(-0.85, 0.2, -0.55), 'Fan', 'keeps it cool', [-1, -0.35], 50);
 
     /* top case: aluminium deck, a softly backlit keyboard and a glass trackpad */
     const pTop = this.part('top', V(0, 1.0, 0.05), new THREE.Euler(-0.05, 0, 0)); base.add(pTop);
     this.add(pTop, new RoundedBoxGeometry(3.1, 0.06, 2.15, seg, 0.03), alu, V(0, 0.2, 0));
     this.add(pTop, new RoundedBoxGeometry(1.25, 0.008, 0.78, 2, 0.003), pad, V(0, 0.231, 0.6));
+    this.add(pTop, rrectTube(3.08, 2.13, 0.08, 0.009), edge, V(0, 0.226, 0));
+    this.add(pTop, rrectTube(1.25, 0.78, 0.05, 0.006), edge, V(0, 0.237, 0.6), null, { weight: 0.8 });
     this.add(pTop, new THREE.PlaneGeometry(2.6, 1.0).rotateX(-Math.PI / 2), this.mat({ col: [0.42, 0.46, 0.8], kind: 0, weight: 0.45 }), V(0, 0.234, -0.32));
 
     /* keycaps (each one flies off on its own) */
@@ -205,26 +218,28 @@ export class Computer {
     const m4 = new THREE.Matrix4();
     this.keyData.forEach((k, i) => { m4.compose(new THREE.Vector3(k.x, 0.255, k.z), new THREE.Quaternion(), new THREE.Vector3(k.w, 1, 1)); this.keys.setMatrixAt(i, m4); this.keyMats.push(m4.clone()); });
     this.meshes.push({ mesh: this.keys, col: [0.5, 0.52, 0.6], kind: 1, instances: this.keyMats, weight: 1.25 });
-    this.labelAt(pKeys, V(0, 0.3, -0.35), 'Keyboard', 'input');
+    this.labelAt(pKeys, V(0, 0.3, -0.35), 'Keyboard', 'input', [1, -0.25], 90);
 
     /* lid: hinge at the back, opened 108 degrees */
     const lid = new THREE.Group(); lid.position.set(0, 0.23, -1.06); lid.rotation.x = -1.885; base.add(lid);
     this.lid = lid;
     const pCover = this.part('cover', V(0, 0.42, 0)); lid.add(pCover);
     this.add(pCover, new RoundedBoxGeometry(3.1, 0.045, 2.1, seg, 0.022), alu, V(0, 0.02, 1.05));
+    this.add(pCover, rrectTube(3.1, 2.1, 0.08, 0.009), edge, V(0, 0.01, 1.05));
     const pPanel = this.part('panel', V(0, -0.62, 0.04)); lid.add(pPanel);
     this.add(pPanel, new RoundedBoxGeometry(3.04, 0.02, 2.04, 2, 0.008), glass, V(0, -0.012, 1.05));
     const sc = new THREE.PlaneGeometry(2.86, 1.79); sc.rotateX(Math.PI / 2);
     this.add(pPanel, sc, screen, V(0, -0.0235, 1.08));
-    this.labelAt(pPanel, V(0, -0.05, 1.08), 'Screen', 'shows you the result');
+    this.add(pPanel, rrectTube(2.88, 1.81, 0.012, 0.006), edgeLit, V(0, -0.026, 1.08));
+    this.labelAt(pPanel, V(0, -0.05, 1.08), 'Screen', 'shows you the result', [0.5, -1], 60);
     this.add(lid, new THREE.CylinderGeometry(0.05, 0.05, 2.6, 16).rotateZ(Math.PI / 2), aluDark, V(0, 0, 0));
 
     for (const p of this.parts) p.userData.home = p.position.clone();
     this.root.rotation.set(0.0, -0.5, 0);
   }
-  labelAt(parent, pos, title, sub) {
+  labelAt(parent, pos, title, sub, dir, dist) {
     const o = new THREE.Object3D(); o.position.copy(pos); parent.add(o);
-    this.labels.push({ o, title, sub });
+    this.labels.push({ o, title, sub, dir, dist });
   }
   /* cover every surface with particles, then give each part its own cloud (so it moves with the part) */
   particles(N) {
@@ -266,7 +281,7 @@ export class Computer {
         }
       });
       const inner = o.userData && o.userData.inner ? new Float32Array(n).fill(1) : null;
-      const cl = new Cloud({ pos, nrm, col, kind, key, inner, pos2, del }, { shared: this.su, size: 0.019, back: 0.3, innerA: 0.2, edgeCol: [1.0, 0.62, 0.3], jitter: 0.002, seed: 30 + oi, maxPx: 5 });
+      const cl = new Cloud({ pos, nrm, col, kind, key, inner, pos2, del }, { shared: this.su, size: 0.0155, back: 0.3, innerA: 0.2, edgeCol: [1.0, 0.62, 0.3], jitter: 0.0012, seed: 30 + oi, maxPx: 5 });
       o.add(cl.points);
       this.clouds.push(cl);
     });

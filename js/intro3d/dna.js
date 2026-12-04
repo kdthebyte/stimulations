@@ -1,12 +1,15 @@
-/* Scene 4 · life: a DNA double helix built atom by atom, every atom a tiny ball of particles in the usual chemistry colours
-   (carbon grey, oxygen red, nitrogen blue, phosphorus orange), with major and minor grooves like real B-DNA. */
+/* Scene 4 · life: the DNA double helix as most people know it, made of tiny particles.
+   Two twisting backbones (sugar and phosphate, with a bead for every phosphate), joined by base pairs like the rungs
+   of a twisted ladder: A pairs with T, G pairs with C, each letter in its own colour. Real B-DNA proportions:
+   about 10.5 base pairs per turn, with a wide (major) and a narrow (minor) groove. */
 import * as THREE from 'three';
 import { makeDissolve, rng } from './common.js';
-import { Cloud, keysOf, pickSamples } from './pcloud.js';
+import { Cloud, keysOf, pickSamples, surfaceSamples, evalSurface } from './pcloud.js';
 
-const EL = {
-  C: { r: 0.15, c: [0.66, 0.69, 0.76] }, O: { r: 0.14, c: [1.0, 0.36, 0.3] }, N: { r: 0.145, c: [0.38, 0.56, 1.0] }, P: { r: 0.19, c: [1.0, 0.62, 0.22] }, H: { r: 0.09, c: [0.93, 0.93, 0.98] }
-};
+/* colours of the four letters and the backbone */
+export const BASE_COL = { A: [0.36, 0.96, 0.52], T: [1.0, 0.4, 0.48], G: [1.0, 0.8, 0.3], C: [0.42, 0.66, 1.0] };
+const PAIR = { A: 'T', T: 'A', G: 'C', C: 'G' };
+const BACKBONE = [0.78, 0.8, 1.0], PHOSPHATE = [1.0, 0.78, 0.5];
 
 export class DNA {
   constructor(mobile) {
@@ -16,77 +19,89 @@ export class DNA {
     this.root.rotation.set(0.15, 0, -0.42);
     this.dis = makeDissolve({ dir: new THREE.Vector3(0, 1, 0), ext: 3.4, freq: 2.4 });
     this.mobile = mobile; this.ready = false;
-    this.radius = Math.hypot((mobile ? 16 : 20) * 0.3 / 2, 1.35) * 1.08;
+    this.BP = mobile ? 16 : 20; this.rise = 0.3; this.R = 1.0;
+    this.radius = Math.hypot(this.BP * this.rise / 2, 1.35) * 1.08;
+    this.twist = 2 * Math.PI / 10.5; this.groove = 2.45; this.y0 = -this.BP * this.rise / 2 + this.rise / 2;
+    /* labels: one sits on the middle of a rung (it turns with the helix); the other slides along whichever
+       backbone is passing the right-hand edge, so its dot is always on a strand */
+    this.labels = [];
+    const i0 = Math.round(this.BP * 0.68), mid = this.at(i0, 0, this.R * 0.92).lerp(this.at(i0, 1, this.R * 0.92), 0.5);
+    this.label(this.helix, mid, 'Base pairs', 'A–T and G–C, the letters of the code', [1, -0.28], 112);
+    this.lBack = this.label(this.root, this.at(4, 0, this.R), 'Backbone', 'sugar and phosphate', [1, 0.3], 40);
+    this.bk = null;
   }
-  /* the heavy part: atoms and their particles (run once, in the background) */
+  at(t, s, rad) { const a = t * this.twist + s * this.groove; return new THREE.Vector3(Math.cos(a) * rad, this.y0 + t * this.rise + (s ? 0.04 : -0.04), Math.sin(a) * rad); }
+  label(parent, pos, title, sub, dir, dist) { const o = new THREE.Object3D(); o.position.copy(pos); parent.add(o); this.labels.push({ o, title, sub, dir, dist }); return o; }
+  /* the heavy part: shapes and their particles (run once, in the background) */
   build() {
     if (this.ready) return;
-    const mobile = this.mobile;
-    const atoms = [];
-    const r = rng(31);
-    const BP = mobile ? 16 : 20, rise = 0.3, twist = 2 * Math.PI / 10.5, R = 1.0, groove = 2.45;
-    const y0 = -BP * rise / 2;
-    const push = (el, x, y, z) => atoms.push({ el, p: new THREE.Vector3(x, y, z) });
-    const cyl = (rad, th, y) => new THREE.Vector3(Math.cos(th) * rad, y, Math.sin(th) * rad);
+    const mobile = this.mobile, r = rng(31);
+    const BP = this.BP, R = this.R, at = (t, s, rad) => this.at(t, s, rad);
+    const meshes = [];
+    /* two backbones: smooth tubes following the helix */
+    for (let s = 0; s < 2; s++) {
+      const pts = [];
+      for (let k = 0; k <= (BP + 0.4) * 12; k++) pts.push(at(-0.7 + k / 12, s, R));
+      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), BP * 24, 0.075, mobile ? 8 : 10, false);
+      meshes.push({ mesh: new THREE.Mesh(tube), col: BACKBONE, kind: 1, weight: 1.0 });
+    }
+    /* a bead for every phosphate */
+    const bead = new THREE.SphereGeometry(0.13, 14, 10), beadM = [];
+    for (let i = 0; i < BP; i++) for (let s = 0; s < 2; s++) beadM.push(new THREE.Matrix4().makeTranslation(at(i, s, R * 1.02)));
+    meshes.push({ mesh: new THREE.Mesh(bead), col: PHOSPHATE, kind: 1, weight: 1.25, instances: beadM });
+    /* base pairs: two half-rungs per step, a small gap in the middle for the hydrogen bonds */
+    const rung = new THREE.CylinderGeometry(0.062, 0.062, 1, 12, 1, false), halves = { A: [], T: [], G: [], C: [] }, bonds = [];
+    const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
+    this.seq = [];
     for (let i = 0; i < BP; i++) {
-      const th = i * twist, y = y0 + i * rise;
-      const purine1 = r() < 0.5;
-      for (let s = 0; s < 2; s++) {
-        const a = th + s * groove, yy = y + (s ? 0.04 : -0.04);
-        /* phosphate */
-        const P = cyl(R, a, yy); push('P', P.x, P.y, P.z);
-        const O1 = cyl(R + 0.2, a + 0.1, yy + 0.08), O2 = cyl(R + 0.2, a - 0.1, yy - 0.08);
-        push('O', O1.x, O1.y, O1.z); push('O', O2.x, O2.y, O2.z);
-        const O3 = cyl(R - 0.05, a + 0.2 * (s ? -1 : 1), yy + 0.14 * (s ? -1 : 1)); push('O', O3.x, O3.y, O3.z);
-        /* sugar ring */
-        const sc = cyl(R - 0.3, a + 0.16 * (s ? -1 : 1), yy);
-        for (let k = 0; k < 5; k++) {
-          const q = k / 5 * Math.PI * 2, rad = 0.17;
-          const off = new THREE.Vector3(Math.cos(q) * rad, Math.sin(q) * rad * 0.8, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), -a);
-          const pp = sc.clone().add(off); push(k === 2 ? 'O' : 'C', pp.x, pp.y, pp.z);
-        }
+      const b1 = 'ATGC'[Math.floor(r() * 4)], b2 = PAIR[b1];
+      this.seq.push(b1 + b2);
+      const p1 = at(i, 0, R * 0.92), p2 = at(i, 1, R * 0.92), mid = p1.clone().lerp(p2, 0.5), d = p2.clone().sub(p1), L = d.length();
+      d.normalize(); q.setFromUnitVectors(up, d);
+      const half = L / 2 - 0.05;
+      [[p1, b1, 1], [p2, b2, -1]].forEach(([p, b, sg]) => {
+        const c = p.clone().addScaledVector(d, sg * half / 2);
+        halves[b].push(new THREE.Matrix4().compose(c, q, new THREE.Vector3(1, half, 1)));
+      });
+      const nb = b1 === 'G' || b1 === 'C' ? 3 : 2;
+      for (let k = 0; k < nb; k++) {
+        const side = new THREE.Vector3().crossVectors(d, up).normalize();
+        bonds.push(new THREE.Matrix4().makeTranslation(mid.clone().addScaledVector(side, (k - (nb - 1) / 2) * 0.07)));
       }
-      /* the base pair: two flat rings meeting near the axis, joined by hydrogen bonds */
-      const s1 = cyl(R - 0.42, th + 0.16, y), s2 = cyl(R - 0.42, th + groove - 0.16, y);
-      const mid = s1.clone().lerp(s2, 0.5), dir = s2.clone().sub(s1).normalize(), nrm = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3().crossVectors(dir, nrm);
-      const ring = (center, n, rad, rot) => {
-        for (let k = 0; k < n; k++) {
-          const q = k / n * Math.PI * 2 + rot;
-          const pp = center.clone().addScaledVector(dir, Math.cos(q) * rad).addScaledVector(side, Math.sin(q) * rad);
-          push(k % 3 === 1 ? 'N' : 'C', pp.x, pp.y, pp.z);
-        }
-      };
-      const big1 = purine1;
-      const c1 = s1.clone().lerp(mid, big1 ? 0.45 : 0.55), c2 = s2.clone().lerp(mid, big1 ? 0.55 : 0.45);
-      ring(c1, 6, 0.2, 0.3); ring(c2, 6, 0.2, 0.9);
-      const extra = big1 ? s1.clone().lerp(mid, 0.1) : s2.clone().lerp(mid, 0.1);
-      ring(extra, 5, 0.16, 0.2);
-      const o1 = c1.clone().addScaledVector(side, 0.3), o2 = c2.clone().addScaledVector(side, -0.3);
-      push('O', o1.x, o1.y, o1.z); push('O', o2.x, o2.y, o2.z);
-      for (let k = 0; k < 3; k++) { const hp = mid.clone().addScaledVector(side, (k - 1) * 0.16); push('H', hp.x, hp.y, hp.z); }
     }
-    this.atoms = atoms;
-    /* particles on every atom's surface, more on bigger atoms */
-    const N = mobile ? 26000 : 60000;
-    let total = 0; const cum = atoms.map((at) => (total += EL[at.el].r * EL[at.el].r));
-    const pos = new Float32Array(N * 3), nrm = new Float32Array(N * 3), col = new Float32Array(N * 3), v = new THREE.Vector3();
-    for (let i = 0; i < N; i++) {
-      const x = r() * total; let lo = 0, hi = atoms.length - 1;
-      while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < x) lo = mid + 1; else hi = mid; }
-      const at = atoms[lo], e = EL[at.el];
-      const u = r() * 2 - 1, th = r() * Math.PI * 2, s = Math.sqrt(1 - u * u);
-      v.set(Math.cos(th) * s, u, Math.sin(th) * s);
-      v.toArray(nrm, i * 3);
-      v.multiplyScalar(e.r).add(at.p).toArray(pos, i * 3);
-      col[i * 3] = e.c[0]; col[i * 3 + 1] = e.c[1]; col[i * 3 + 2] = e.c[2];
-    }
-    this.src = { pos, col, key: keysOf(pos, this.dis) };
-    this.cloud = new Cloud({ pos, nrm, col, kind: 1, key: this.src.key }, { size: 0.02, back: 0.3, edgeCol: [0.5, 1.0, 0.75], jitter: 0.002, seed: 11, maxPx: 5 });
+    for (const b of 'ATGC') if (halves[b].length) meshes.push({ mesh: new THREE.Mesh(rung), col: BASE_COL[b], kind: 1, weight: 1.7, instances: halves[b] });
+    meshes.push({ mesh: new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 4)), col: [1, 1, 1], kind: 0, weight: 4, instances: bonds });
+    /* spread the particles over all of it */
+    const holder = new THREE.Group();
+    meshes.forEach((m) => holder.add(m.mesh));
+    const N = mobile ? 30000 : 72000;
+    const S = surfaceSamples(meshes, N, holder, rng(77));
+    const pos = new Float32Array(N * 3), nrm = new Float32Array(N * 3);
+    evalSurface(S, holder, pos, nrm);
+    meshes.forEach((m) => m.mesh.geometry.dispose());
+    this.src = { pos, col: S.col, key: keysOf(pos, this.dis) };
+    this.cloud = new Cloud({ pos, nrm, col: S.col, kind: S.kind, key: this.src.key }, { size: 0.0145, back: 0.4, edgeCol: [0.5, 1.0, 0.75], jitter: 0.001, seed: 11, maxPx: 5 });
     this.helix.add(this.cloud.points);
     this.ready = true;
   }
   samples(N) { return pickSamples(N, this.src, rng(17), (j, c) => { c[0] = this.src.col[j * 3] * 0.85; c[1] = this.src.col[j * 3 + 1] * 0.85; c[2] = this.src.col[j * 3 + 2] * 0.85; }); }
   setDissolve(v) { if (this.cloud) this.cloud.u.uDissolve.value = v; }
-  reset() {}
-  update(t, dt) { if (this.cloud) this.cloud.u.uTime.value = t; this.helix.rotation.y += dt * 0.32; }
+  reset() { this.bk = null; }
+  update(t, dt) {
+    if (this.cloud) this.cloud.u.uTime.value = t;
+    this.helix.rotation.y += dt * 0.32;
+    /* the backbone label: the strand point that faces right (a little toward us) right now.
+       Pick the strand and turn once per visit, low on the helix, then let it glide up as the helix turns. */
+    const psi = 0.35, th = this.helix.rotation.y, tw = this.twist, lo = this.mobile ? 1.5 : 2.5;
+    if (!this.bk) {
+      let best = null;
+      for (let s = 0; s < 2; s++) {
+        const base = th + psi - s * this.groove, k = Math.ceil((lo * tw - base) / (2 * Math.PI)), t = (base + 2 * Math.PI * k) / tw;
+        if (!best || t < best.t) best = { s, k, t };
+      }
+      this.bk = best;
+    }
+    const t1 = (th + psi - this.bk.s * this.groove + 2 * Math.PI * this.bk.k) / tw;
+    this.lBack.position.set(Math.cos(psi) * this.R * 1.04, this.y0 + t1 * this.rise + (this.bk.s ? 0.04 : -0.04), Math.sin(psi) * this.R * 1.04);
+  }
 }

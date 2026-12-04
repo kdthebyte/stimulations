@@ -536,4 +536,6 @@
 
   window.SIM_MOUNT = M;
   window.h = h;
+  /* shared helpers for the simulations kept in other files (sims-people.js) */
+  window.SIMKIT = { h: h, btn: btn, rnd: rnd, shuffle: shuffle, later: later, every: every };
 })();

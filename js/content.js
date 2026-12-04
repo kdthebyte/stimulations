@@ -15,7 +15,24 @@ window.SUBJECTS = [
   {
     id: 'mind', icon: '🧠', name: 'Mind & psychology', long: 'Mind & psychology', short: 'Mind',
     desc: 'Why your brain notices what it notices, the little tricks it plays on you, and kinder ways to see everyday mishaps.', ready: true,
-    topics: [{ id: 'attention', icon: '👁️', name: 'Attention & perception' }, { id: 'mindset', icon: '🌤️', name: 'Mindset & coping' }]
+    topics: [{ id: 'attention', icon: '👁️', name: 'Attention & perception' }, { id: 'social', icon: '👥', name: 'People & social life' }, { id: 'mindset', icon: '🌤️', name: 'Mindset & coping' }]
+  },
+  {
+    id: 'communication', icon: '💬', name: 'Communication', long: 'Communication & people skills', short: 'Communication',
+    desc: 'Why a message changes on its way, why a text loses your tone, and how good listeners make people open up. Every idea has a twin in computer networks.', ready: true,
+    topics: [{ id: 'basics', icon: '📡', name: 'How messages travel' }, { id: 'skills', icon: '🤝', name: 'Listening & speaking' }]
+  },
+  {
+    id: 'literature', icon: '📜', name: 'Literature', long: 'Literature, plays & poets', short: 'Literature', skin: 'old', peopleWord: 'poets',
+    metaHead: ['In the story', 'In today\'s world'],
+    desc: 'Famous plays and epics you can step into, from The Merchant of Venice to Silappatikaram, and the poets behind great books, with their lives and works.', ready: true,
+    topics: [{ id: 'plays', icon: '🎭', name: 'Plays & epics' }, { id: 'poets', icon: '🪶', name: 'Poets & their books' }, { id: 'craft', icon: '🧭', name: 'How stories work' }]
+  },
+  {
+    id: 'art', icon: '🎨', name: 'Art', long: 'Art & artists', short: 'Art', skin: 'old', peopleWord: 'artists',
+    metaHead: ['In the painting', 'In computers'],
+    desc: 'Great painters, their famous works and the letters and notebooks they left, plus the tricks they used: depth, dots of colour and opposite colours.', ready: true,
+    topics: [{ id: 'artists', icon: '🖌️', name: 'Artists & their works' }, { id: 'craft', icon: '🔍', name: 'How art works' }]
   },
   { id: 'body', icon: '🫀', name: 'The human body', long: 'The human body', short: 'Human body', desc: 'Your heart, brain and immune system, shown as pumps, networks and security teams.', ready: false, topics: [] },
   { id: 'physics', icon: '🪐', name: 'Physics & the universe', long: 'Physics & the universe', short: 'Physics', desc: 'Gravity, light, stars and energy, through things you can push, drop and play with.', ready: false, topics: [] },
@@ -297,5 +314,104 @@ window.THEORY = [
     moreTitle: 'If you need help', moreOpen: true,
     more: 'Burnt Toast Theory is for small, everyday hiccups. If stress or anxiety feels heavy, it may not be enough, and that is okay. Talking to a licensed mental health professional can help. They may suggest an approach such as cognitive behavioural therapy (CBT), and therapy can happen in person or online.',
     source: { text: '"What Is the Burnt Toast Theory?" by Heather Hobbs, medically reviewed by Tiffany Taft, PsyD, Healthline, 15 July 2025', url: 'https://www.healthline.com/health/burnt-toast-theory#if-you-need-help' }
+  },
+  {
+    id: 'whitebear', subject: 'mind', topic: 'attention', icon: '🐻‍❄️', title: 'The White Bear Problem', widget: 'whitebear', wide: true,
+    tl: 'Try hard NOT to think of something, and it keeps coming back. Telling your brain "don\'t" makes it keep checking, and the checking brings the thought right back.',
+    pic: '<b>Try it below:</b> for 20 seconds, do not think of a white bear. Every time one sneaks into your head, press the bear button. Then try again with a trick that really helps.',
+    points: [
+      '<b>The study:</b> in 1987 the psychologist Daniel Wegner asked people to talk through their thoughts for a few minutes without thinking of a white bear, and to ring a bell every time one came to mind. The bell kept ringing.',
+      '<b>The rebound:</b> people who had pushed the bear away first thought about it even more once they were allowed to.',
+      '<b>Why it happens:</b> one part of your mind looks for other things to think about, while a "monitor" keeps checking whether the bear is back. That checking keeps the bear alive. Wegner called it an ironic process.',
+      '<b>What helps:</b> give your mind something else to hold. In a later experiment, people told to picture a red Volkswagen whenever the bear appeared had much less of a rebound.'
+    ],
+    moreTitle: 'In everyday life and at work',
+    more: '"Don\'t be nervous", "don\'t look down" and "don\'t think about the exam" all backfire for the same reason. Say what TO do instead: "breathe slowly", "look at the next step". Good security training does this too: instead of "don\'t click bad links", it teaches "hover first and read the address".',
+    source: { text: '"Ironic process theory", Wikipedia', url: 'https://en.wikipedia.org/wiki/Ironic_process_theory' }
+  },
+  {
+    id: 'zeigarnik', subject: 'mind', topic: 'attention', icon: '🧾', title: 'The Zeigarnik Effect (open loops)', widget: 'loops', wide: true,
+    tl: 'Unfinished jobs keep tugging at your mind, and finished ones let go. That is the famous idea. The research behind it is shakier than the story, so read the whole card.',
+    pic: '<b>The waiter who forgot:</b> the psychologist Kurt Lewin noticed a waiter who remembered every unpaid order perfectly, then forgot each one as soon as it was paid. His student Bluma Zeigarnik tested the idea and published it in 1927. Tick the tasks below and watch your head clear.',
+    points: [
+      '<b>The classic claim:</b> people remember interrupted tasks better than finished ones.',
+      '<b>The honest update:</b> later studies gave mixed results, and a 2025 review of many studies found no memory advantage for unfinished tasks. Treat it as a helpful picture, not a law.',
+      '<b>What most people still recognise:</b> a half-done task keeps nagging you until you close it. TV series use this with cliffhangers.',
+      '<b>Use it:</b> stuck? Start the hard task for just five minutes. Lying awake? Write your open loops on paper so your mind can let them go.'
+    ],
+    moreTitle: 'For studying',
+    more: 'Stop a study session in the middle of a topic you enjoy, not neatly at the end of a chapter. Coming back the next day is easier when something is left open.',
+    source: { text: '"Zeigarnik effect", Wikipedia', url: 'https://en.wikipedia.org/wiki/Zeigarnik_effect' }
+  },
+  {
+    id: 'spotlight', subject: 'mind', topic: 'social', icon: '🔦', title: 'The Spotlight Effect', widget: 'spotlight', wide: true,
+    tl: 'You feel as if everyone noticed your mistake, your hair or your outfit. Far fewer people did. Everyone else is busy starring in their own show.',
+    pic: '<b>The embarrassing T-shirt:</b> in a study at Cornell University, published in 2000, students had to walk into a room wearing a T-shirt with the face of a singer they found embarrassing. They guessed that about half the room noticed. Only about a quarter did. Switch between "how it feels" and "how it is" below.',
+    points: [
+      '<b>Why it happens:</b> you live your whole day from the inside, so your own slip feels huge. Other people catch a second of it, if they look at all.',
+      '<b>It works for good moments too:</b> people also notice your great moments less than you think.',
+      '<b>Use it:</b> before a talk, an interview or a video call, remember that most people are thinking about themselves. A small stumble is usually forgotten in minutes.',
+      '<b>Try this:</b> think of a classmate\'s mistake from last week. Can you even remember one? That is about how much they remember yours.'
+    ],
+    moreTitle: 'At work',
+    more: 'New team members often stay silent in meetings so they do not "look stupid". Most people are not judging, they are busy. A clear question usually makes you look interested, not lost.',
+    source: { text: 'Gilovich, Medvec and Savitsky (2000), "The spotlight effect in social judgment", Journal of Personality and Social Psychology, summary on PubMed', url: 'https://pubmed.ncbi.nlm.nih.gov/10707330/' }
+  },
+  {
+    id: 'pratfall', subject: 'mind', topic: 'social', icon: '☕', title: 'The Pratfall Effect',
+    tl: 'When someone who is clearly good at something makes a small, harmless slip, people often like them MORE. Perfect people feel distant. A little mistake makes them human.',
+    pic: '<b>The spilled coffee:</b> in a 1966 experiment, people listened to a recording of a very capable quiz contestant. In one version, at the end, he clumsily spilled coffee all over himself. Listeners liked the capable man who spilled the coffee more than the one who did not.',
+    points: [
+      '<b>The catch:</b> it helps people who already seem competent. For someone who seems unsure, the same slip can make things worse.',
+      '<b>Small, not serious:</b> a spilled drink or a mixed-up word, never a real failure that hurts someone.',
+      '<b>Pairs with the spotlight effect:</b> people notice your slips less than you fear, and when they do, it may even help.',
+      '<b>Be real:</b> a capable person saying "I don\'t know, let me check" builds more trust than pretending.'
+    ],
+    moreTitle: 'Where it comes from',
+    more: 'Elliot Aronson and colleagues published the study in 1966. Later research found that it depends on who is watching and how competent the person seems, so treat it as a tendency, not a rule.',
+    source: { text: '"Pratfall effect", Wikipedia', url: 'https://en.wikipedia.org/wiki/Pratfall_effect' }
+  },
+  {
+    id: 'franklin', subject: 'mind', topic: 'social', icon: '📚', title: 'The Ben Franklin Effect',
+    tl: 'Doing someone a favour can make you like them more. So, strangely, asking a small favour can warm up a cold colleague.',
+    pic: '<b>The borrowed book:</b> Benjamin Franklin had a rival in the Pennsylvania legislature. Instead of flattering him, Franklin asked to borrow a rare book from his library. He returned it with a warm thank-you note, and the rival became his friend for life. Franklin tells the story in his autobiography.',
+    points: [
+      '<b>Why it might work:</b> our minds like to stay consistent. "I helped him, so I must like him" is easier to believe than "I helped someone I dislike".',
+      '<b>Keep it small:</b> a book, a quick opinion, a piece of advice. A big favour feels like a burden.',
+      '<b>Say thank you properly:</b> the note mattered as much as the book.',
+      '<b>Be honest:</b> ask for things you really need, and help back. Used as a trick, it stops working.'
+    ],
+    moreTitle: 'At work',
+    more: 'New in a team? Asking a senior colleague "Could you show me how you set up this tool?" is a small favour that often starts a good working relationship.',
+    source: { text: '"Ben Franklin effect", Wikipedia', url: 'https://en.wikipedia.org/wiki/Ben_Franklin_effect' }
+  },
+  {
+    id: 'bigrocks', subject: 'mind', topic: 'mindset', icon: '🪨', title: 'Big Rocks First (the jar)', widget: 'jar', wide: true,
+    tl: 'Fill your day with small stuff first and the important things no longer fit. Put the big rocks in first, and the small things fill the gaps around them.',
+    pic: '<b>The jar:</b> a teacher fills a jar with big rocks and asks "Is it full?" Then pebbles slide into the gaps, then sand. The lesson is not "you can always fit more". It is: if the big rocks do not go in first, they never fit at all. Try both ways below.',
+    points: [
+      '<b>Big rocks:</b> what really matters to you: health, family, learning for your career, one big project.',
+      '<b>Pebbles:</b> things that matter less: errands, emails, small tasks.',
+      '<b>Sand:</b> the small stuff that fills any gap: scrolling, notifications, busywork.',
+      '<b>Use it:</b> each week, pick two or three big rocks and put them in your calendar first. Let everything else fit around them.'
+    ],
+    moreTitle: 'Where the story comes from',
+    more: 'It is an old teaching story told in many versions. Stephen Covey made it famous in his book "First Things First" (1994). It is a picture to remember, not a research finding.',
+    source: { text: '"Stephen Covey", Wikipedia', url: 'https://en.wikipedia.org/wiki/Stephen_Covey' }
+  },
+  {
+    id: 'dunning', subject: 'mind', topic: 'mindset', icon: '⛰️', title: 'The Dunning–Kruger Effect',
+    tl: 'When you know only a little about something, it is hard to see how much you are missing, so you can feel more expert than you are. As you learn more, you see the gaps, and confidence often dips before it grows again.',
+    pic: '<b>The 1999 tests:</b> David Dunning and Justin Kruger gave students tests of logic, grammar and humour, then asked how well they thought they had done. The lowest scorers rated themselves far above their real results. The best scorers slightly underrated themselves.',
+    points: [
+      '<b>Why:</b> the skills you need to do something well are the same skills you need to spot your own mistakes. Beginners are short of both.',
+      '<b>The famous curve is a cartoon:</b> the "Mount Stupid" drawing that goes around online is not from the paper. The real finding is simpler: beginners misjudge themselves the most.',
+      '<b>Feeling lost can be a good sign:</b> when a subject suddenly seems huge (networking, Linux, security), it often means you have learned enough to see its size.',
+      '<b>Use it:</b> test yourself with real tasks (labs, CTFs, practice exams) instead of trusting the feeling of "I get it".'
+    ],
+    moreTitle: 'Careful',
+    more: 'Some researchers argue that part of the effect is a statistical artefact. Use it to check yourself, never to call other people stupid.',
+    source: { text: '"Dunning–Kruger effect", Wikipedia', url: 'https://en.wikipedia.org/wiki/Dunning%E2%80%93Kruger_effect' }
   }
 ];
+

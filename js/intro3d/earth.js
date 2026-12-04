@@ -33,6 +33,14 @@ export class Earth {
     this.sun = new THREE.Vector3(-0.85, 0.25, 0.55).normalize();
     this.ready = false;
     this.mobile = mobile;
+    /* labels: the day and night side stay put (the sun does not move), the data route turns with the planet */
+    this.labels = [];
+    const toRoot = (v) => v.clone().normalize().applyQuaternion(this.root.quaternion.clone().invert()).multiplyScalar(RAD * 1.01);
+    const lab = (parent, pos, title, sub) => { const o = new THREE.Object3D(); o.position.copy(pos); parent.add(o); this.labels.push({ o, title, sub, surf: true, dir: 'out', dist: 30 }); };
+    lab(this.root, toRoot(new THREE.Vector3(-0.62, 0.32, 0.72)), 'Day side', 'facing the Sun');
+    lab(this.root, toRoot(new THREE.Vector3(0.74, -0.12, 0.66)), 'Night side', 'city lights glow');
+    const A = ll(...CITIES.mumbai, RAD), B = ll(...CITIES.london, RAD), lift = 0.02 + A.angleTo(B) * 0.07;
+    lab(this.spinner, A.clone().lerp(B, 0.5).normalize().multiplyScalar(RAD * (1.006 + lift)), 'Data route', 'Mumbai to London in under a tenth of a second');
   }
   async load(base) {
     if (this.ready) return this;
@@ -45,7 +53,7 @@ export class Earth {
   }
   build(day, night, brc) {
     const m = this.mobile;
-    const NG = m ? 40000 : 95000, NC = m ? 26000 : 60000, NA = m ? 4500 : 9000, NR = m ? 45 : 80, NCITY = m ? 30 : 55;
+    const NG = m ? 52000 : 130000, NC = m ? 18000 : 40000, NA = m ? 4500 : 9000, NR = m ? 50 : 90, NCITY = m ? 30 : 55;
     const pos = [], col = [], col2 = [], kind = [];
     const v = new THREE.Vector3(), c = [0, 0, 0], c2 = [0, 0, 0], r = rng(77);
     const push = (p, a, b, k) => { pos.push(p.x, p.y, p.z); col.push(a[0], a[1], a[2]); col2.push(b[0], b[1], b[2]); kind.push(k); };
@@ -98,17 +106,18 @@ export class Earth {
     const P = new Float32Array(pos), arc = new Float32Array(n);
     arcs.forEach((a, i) => { if (a != null) arc[i] = a; });
     const data = { pos: P, col: new Float32Array(col), col2: new Float32Array(col2), kind: new Float32Array(kind), arc, key: keysOf(P, this.dis) };
-    this.cloud = new Cloud(data, { size: 0.0125, sun: this.sun, back: 0, edgeCol: [0.45, 0.75, 1.0], jitter: 0.0008, seed: 5, maxPx: 5 });
+    this.cloud = new Cloud(data, { size: 0.0112, sun: this.sun, back: 0, edgeCol: [0.45, 0.75, 1.0], jitter: 0.0006, seed: 5, maxPx: 5 });
     this.spinner.add(this.cloud.points);
     this.data = data;
-    this.spinner.rotation.y = -1.9;
+    this.reset();
   }
   samples(N) {
     const d = this.data, NG = this.nGround;
     return pickSamples(N, d, rng(19), (j, c) => { c[0] = d.col[j * 3] * 0.9; c[1] = d.col[j * 3 + 1] * 0.9; c[2] = d.col[j * 3 + 2] * 0.9; }, (j) => j < NG);
   }
   setDissolve(v) { if (this.cloud) this.cloud.u.uDissolve.value = v; }
-  reset() {}
+  /* every visit starts from the same side of the planet (Africa, Europe and Asia in view) */
+  reset() { this.spinner.rotation.y = -1.9; }
   update(t, dt) {
     if (this.cloud) this.cloud.u.uTime.value = t;
     this.spinner.rotation.y += dt * 0.07;
