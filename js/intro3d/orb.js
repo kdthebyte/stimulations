@@ -1,5 +1,7 @@
 /* The glowing nucleus, made of particles: a white-hot ball of swirling specks with a soft halo,
-   three electrons circling it with trails of dust, and ripples where the fingertips touch it. */
+   three electrons circling it with trails of dust, and ripples where the fingertip touches it.
+   It is built as you scroll: specks of dust wait all around it, then spiral in one after another and join it,
+   so the ball grows a little with every bit of scrolling (and gives the dust back if you scroll up). */
 import * as THREE from 'three';
 import { clamp, smooth } from './common.js';
 import { Glow, OUT_GLSL, SC, TH, premult, rnd4 } from './pcloud.js';
@@ -59,6 +61,36 @@ void main(){
   if (vA < 0.003) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
+/* the dust that builds the nucleus. aRnd.x: when it sets off (as a share of the scroll), y: how far out it waits,
+   z: size and where it lands, w: speed and phase */
+const FEED_VERT = /* glsl */`
+uniform float uTime; uniform float uBuild; uniform float uR; uniform float uScale; uniform float uPR; uniform float uSize; uniform float uVis;
+attribute vec3 aAxis; attribute vec4 aRnd;
+varying vec3 vC; varying float vA;
+vec3 rot(vec3 v, vec3 k, float a){ float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
+void main(){
+  float k0 = aRnd.x * 0.74, w = 0.09 + 0.09 * aRnd.w;
+  float s = clamp((uBuild - k0) / w, 0.0, 1.0);
+  float e = s * s * (3.0 - 2.0 * s);
+  float r0 = 1.0 + 2.6 * aRnd.y, r1 = uR * (0.45 + 0.4 * aRnd.z);
+  float r = mix(r0, r1, e);
+  /* it turns slowly while it waits, and spirals in as it falls */
+  float ang = uTime * (0.04 + 0.07 * aRnd.w) * (1.0 - e) + e * (2.0 + 1.8 * aRnd.z) + aRnd.w * 6.283;
+  vec3 d = rot(normalize(position), aAxis, ang);
+  vec3 p = d * r * vec3(1.0, 1.0, mix(0.65, 1.0, e));
+  p += vec3(sin(uTime * 0.31 + aRnd.w * 30.0), cos(uTime * 0.27 + aRnd.y * 30.0), sin(uTime * 0.23 + aRnd.z * 30.0)) * 0.035 * (1.0 - e);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float fly = 4.0 * s * (1.0 - s), moving = step(0.0001, s);
+  float land = 1.0 - smoothstep(0.8, 1.0, s);
+  vec3 col = mix(vec3(0.66, 0.74, 1.0), vec3(1.0, 0.95, 0.88), e) * (0.6 + 0.9 * fly);
+  float px = uSize * (0.6 + 1.1 * aRnd.z * aRnd.z) * (1.0 + 0.7 * fly) * uScale / max(0.05, -mv.z);
+  gl_PointSize = clamp(px, 1.0, 5.0 * uPR);
+  vC = col;
+  vA = uVis * min(1.0, px * px * 1.5) * mix(0.22, (0.35 + 0.65 * fly) * land, moving);
+  if (vA < 0.003) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}`;
+
 export class Orb {
   constructor(count) {
     const n = count || 9000;
@@ -104,11 +136,29 @@ export class Orb {
       this.sparks.push({ pts, tilt, speed: 1.6 + i * 0.45, ph: i * 2.2, ecc: 0.62 + i * 0.12 });
       this.group.add(pts);
     }
+    /* the dust that builds it */
+    const nf = Math.round(n * 0.5), fr = rnd4(nf * 2, 321), fdir = new Float32Array(nf * 3), fax = new Float32Array(nf * 3);
+    for (let i = 0; i < nf; i++) {
+      const u0 = fr[i * 8] * 2 - 1, t0 = fr[i * 8 + 1] * Math.PI * 2, s0 = Math.sqrt(1 - u0 * u0);
+      v.set(Math.cos(t0) * s0, u0, Math.sin(t0) * s0).toArray(fdir, i * 3);
+      w.set(fr[i * 8 + 2] - 0.5, fr[i * 8 + 3] - 0.5, fr[i * 8 + 4] - 0.5).cross(v).normalize().toArray(fax, i * 3);
+    }
+    const fg = new THREE.BufferGeometry();
+    fg.setAttribute('position', new THREE.BufferAttribute(fdir, 3));
+    fg.setAttribute('aAxis', new THREE.BufferAttribute(fax, 3));
+    fg.setAttribute('aRnd', new THREE.BufferAttribute(rnd4(nf, 23), 4));
+    this.fu = { uTime: this.u.uTime, uR: this.u.uR, uBuild: { value: 0 }, uVis: { value: 1 }, uSize: { value: 0.0085 }, uGlowA: { value: 0.14 }, uScale: SC.uScale, uPR: SC.uPR, uLight: TH.uLight };
+    this.feed = new THREE.Points(fg, premult(new THREE.ShaderMaterial({ uniforms: this.fu, vertexShader: FEED_VERT, fragmentShader: DOT_FRAG })));
+    this.feed.frustumCulled = false;
+    this.group.add(this.feed);
     this.radius = 0.05;
   }
-  /* radius: world size; energy: brightness; spark: 0..1 visibility of the electrons */
-  update(t, radius, energy, spark, camera) {
+  /* radius: world size; energy: brightness; spark: 0..1 visibility of the electrons;
+     build: 0..1 how much of the dust has joined; feed: 0..1 visibility of the dust */
+  update(t, radius, energy, spark, camera, build, feed) {
     this.radius = radius;
+    this.fu.uBuild.value = build == null ? 1 : build; this.fu.uVis.value = feed == null ? 0 : feed;
+    this.feed.visible = this.fu.uVis.value > 0.002;
     const u = this.u;
     u.uTime.value = t; u.uEnergy.value = energy; u.uR.value = radius;
     u.uSize.value = 0.0055 + radius * 0.012;

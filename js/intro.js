@@ -129,9 +129,9 @@
   var SCENES = [
     { key: 'computer', title: 'Computers', line: 'A screen, a keyboard and a tiny brain called the CPU, all working together.', link: '#/subject/computers', linkText: 'Explore computers', dur: 9.5 },
     { key: 'globe', title: 'The internet', line: 'Messages cut into packets, flying around the world in a blink.', link: '#/sim/internet', linkText: 'Watch the story', dur: 8 },
-    { key: 'galaxy', title: 'The universe', line: 'Billions of stars held together by gravity, slowly turning.', link: '#/subject/physics', linkText: 'Coming soon', dur: 8.5 },
-    { key: 'dna', title: 'Life', line: 'A twisted ladder of code inside every living cell.', link: '#/subject/biology', linkText: 'Coming soon', dur: 8 },
-    { key: 'heart', title: 'The human body', line: 'A pump that beats about 100,000 times a day.', link: '#/subject/body', linkText: 'Coming soon', dur: 7.5 }
+    { key: 'galaxy', title: 'The universe', line: 'Billions of stars held together by gravity, slowly turning.', link: '#/subject/physics', linkText: 'Explore physics', dur: 8.5 },
+    { key: 'dna', title: 'Life', line: 'A twisted ladder of code inside every living cell.', link: '#/subject/botany', linkText: 'Explore plants', dur: 8 },
+    { key: 'heart', title: 'The human body', line: 'A pump that beats about 100,000 times a day.', link: '#/subject/body', linkText: 'Explore your body', dur: 7.5 }
   ];
 
   function sprite(rgb, ink) {

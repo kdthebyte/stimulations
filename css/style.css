@@ -118,6 +118,11 @@ code, .mono { font-family: var(--mono); font-size: .92em; }
 .nav a.on { color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
 .theme-btn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--card-2); display: grid; place-items: center; cursor: pointer; color: var(--ink); flex: none; }
 .theme-btn:hover { border-color: var(--accent); }
+.sound-btn { margin-left: -6px; }
+.sound-btn .x { display: none; }
+.sound-btn.muted .w1, .sound-btn.muted .w2 { display: none; }
+.sound-btn.muted .x { display: inline; }
+.sound-btn.muted { color: var(--ink-2); }
 .i-moon { display: none; }
 :root[data-theme="dark"] .i-sun { display: none; }
 :root[data-theme="dark"] .i-moon { display: block; }
@@ -387,6 +392,7 @@ details.more p { margin: 8px 0 0; color: var(--ink-2); }
   .nav { order: 3; width: 100%; margin: 0; justify-content: space-between; overflow-x: auto; }
   .nav a { padding: 7px 6px; font-size: .8rem; white-space: nowrap; }
   .theme-btn { margin-left: auto; }
+  .sound-btn + .theme-btn { margin-left: 0; }
   main { padding-top: 132px; }
   main.after-intro { padding-top: 48px; }
   .card { padding: 18px; }
@@ -1072,3 +1078,225 @@ body.skin-old .folio-quote .orig { font-family: "Noto Serif Tamil", var(--serif)
   .layers.long div { grid-template-columns: 1fr 1.4fr; row-gap: 2px; }
   .layers.long div b { grid-column: 1 / -1; }
 }
+
+/* ===== Round 7: science subjects (body, physics, maths, botany, zoology) ===== */
+/* the 3D body */
+.b3 { position: relative; width: 100%; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 38%, rgba(var(--glow-rgb), .16), transparent 68%), var(--card-2); }
+.b3-canvas { display: block; width: 100%; cursor: grab; touch-action: pan-y; outline: none; }
+.b3-canvas:active { cursor: grabbing; }
+.b3-canvas:focus-visible { box-shadow: inset 0 0 0 3px var(--accent); }
+.b3-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.b3-lab { position: absolute; left: 0; top: 0; font: 600 .74rem/1 var(--font); padding: 5px 9px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--line); color: var(--ink); white-space: nowrap; box-shadow: 0 6px 18px -10px rgba(0, 0, 0, .4); }
+button.b3-lab { pointer-events: auto; cursor: pointer; }
+button.b3-lab:hover { border-color: var(--accent); }
+.b3-lab.on { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border-color: transparent; }
+.b3-hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); font-size: .8rem; padding: 6px 12px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--line); color: var(--ink-2); pointer-events: none; transition: opacity .6s; white-space: nowrap; }
+.b3-hint.gone { opacity: 0; }
+.b3-top { justify-content: space-between; }
+.b3-turn { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 14px; }
+.b3-turn .field { flex: 1 1 220px; }
+.b3-views { display: flex; gap: 6px; flex-wrap: wrap; }
+.b3-panel { margin-top: 16px; }
+.b3-blood .btns { margin: 12px 0 8px; gap: 8px; }
+.b3-out { margin: 6px 0 10px; }
+.b3-steps { margin: 8px 0; padding-left: 24px; font-size: .9rem; color: var(--ink-2); }
+.b3-steps li { padding: 3px 8px; border-radius: 8px; transition: background .3s, color .3s; }
+.b3-steps li.now { background: var(--accent-soft); color: var(--ink); }
+.b3-note { font-size: .84rem; margin: 8px 0 0; }
+.b3-sense-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.b3-sense { padding: 14px 16px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--line); }
+.b3-sense h4 { margin: 0 0 6px; font-size: 1.02rem; }
+.b3-sense .b3-steps { color: var(--ink); }
+.b3-path { font-size: .88rem; margin: 8px 0 10px; }
+.b3-load { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: 360px; color: var(--ink-2); text-align: center; }
+.b3-load.err { min-height: 220px; }
+.b3-spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: b3spin 1s linear infinite; }
+@keyframes b3spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .b3-spin { animation: none; } }
+/* canvases of the science simulations */
+.ey-canvas, .ea-canvas, .sci-canvas { display: block; width: 100%; border-radius: 12px; border: 1px solid var(--line); background: var(--card-2); outline: none; }
+.sci-canvas.drag { touch-action: none; cursor: pointer; }
+.sci-canvas:focus-visible { box-shadow: 0 0 0 4px var(--accent-soft); border-color: var(--accent); }
+/* the eye */
+.ey-row { display: grid; grid-template-columns: 1fr 200px; gap: 16px; margin-top: 14px; align-items: start; }
+.ey-ctl { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ey-ctl .btns { gap: 8px; }
+.ey-seen { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--card-2); }
+.ey-cap { font-size: .72rem; font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: .1em; }
+.ey-paper { width: 100%; background: #fbfaf5; border-radius: 10px; overflow: hidden; padding: 8px 6px; }
+.ey-view { display: flex; flex-direction: column; align-items: center; line-height: 1.1; color: #15151c; font-family: Georgia, "Times New Roman", serif; transition: filter .25s; }
+.ey-view .ey-flower { font-size: 1.8rem; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.ey-view b { font-size: 2rem; letter-spacing: .12em; }
+.ey-view b.s2 { font-size: 1.3rem; }
+.ey-view b.s3 { font-size: .9rem; }
+.ey-seen small { font-weight: 700; font-size: .85rem; }
+.ey-seen small.ok { color: var(--good); }
+.ey-seen small.bad { color: var(--bad); }
+/* the ear */
+.ea-ctl .field { flex: 1 1 220px; }
+.ea-ctl .ea-loud { flex: 0 1 170px; }
+.ea-pre { margin-top: 12px; gap: 8px; }
+.ea-vs, .sci-vs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.ea-vs > div, .sci-vs > div { padding: 12px 14px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+/* blind spot */
+.bs { margin-top: 12px; }
+.bs-board { position: relative; height: 150px; max-width: 640px; border-radius: 14px; background: var(--card-solid); border: 1px solid var(--line); overflow: hidden; }
+.bs-cross { position: absolute; left: 12%; top: 50%; transform: translate(-50%, -50%); font-size: 1.6rem; line-height: 1; color: var(--ink); }
+.bs-dot { position: absolute; left: 88%; top: 50%; width: 24px; height: 24px; border-radius: 50%; background: var(--bad); transform: translate(-50%, -50%); }
+.bs-board.flip .bs-cross { left: 88%; }
+.bs-board.flip .bs-dot { left: 12%; }
+.bs-line { position: absolute; left: 0; right: 0; top: 50%; height: 6px; margin-top: -3px; display: none; background: linear-gradient(to right, var(--accent) calc(88% - 16px), transparent calc(88% - 16px), transparent calc(88% + 16px), var(--accent) calc(88% + 16px)); }
+.bs-board.flip .bs-line { background: linear-gradient(to right, var(--accent) calc(12% - 16px), transparent calc(12% - 16px), transparent calc(12% + 16px), var(--accent) calc(12% + 16px)); }
+.bs-board.line .bs-line { display: block; }
+.bs-board.line .bs-dot { display: none; }
+.bs-board.line .bs-cross { background: var(--card-solid); padding: 2px; z-index: 1; }
+.bs-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.bs-note { margin: 8px 0 0; font-size: .9rem; }
+/* birthday puzzle */
+.bd { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.bd .field { width: 100%; }
+.bd-bar { width: 100%; }
+.bd-out { font-size: .95rem; }
+.bd-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+.bd-grid span { font: 500 .72rem/1 var(--mono); padding: 4px 6px; border-radius: 6px; background: var(--card-2); border: 1px solid var(--line); color: var(--ink-2); }
+.bd-grid span.hit { background: var(--warn-soft); border-color: var(--warn); color: var(--ink); font-weight: 700; }
+/* rice on a chessboard */
+.cb { margin-top: 12px; display: grid; grid-template-columns: minmax(160px, 240px) 1fr; gap: 16px; align-items: center; }
+.cb-board { display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+.cb-board span { background: #efe6d2; position: relative; }
+.cb-board span.dk { background: #b58863; }
+.cb-board span.on::after { content: ''; position: absolute; inset: 0; margin: auto; width: calc(18% + 70% * var(--f, 0)); height: calc(18% + 70% * var(--f, 0)); border-radius: 50%; background: radial-gradient(circle, #fffdf4, #e9dcb8); box-shadow: 0 0 0 1px rgba(120, 90, 40, .3); }
+.cb-side { display: flex; flex-direction: column; gap: 12px; }
+.cb-out { font-size: .95rem; word-break: break-word; }
+/* hammer and feather */
+.dp { margin-top: 12px; }
+.dp-canvas { display: block; width: 100%; border-radius: 12px; border: 1px solid var(--line); }
+.dp-row { margin-top: 10px; }
+.dp-note { margin: 8px 0 0; font-size: .9rem; }
+@media (max-width: 640px) {
+  .ey-row { grid-template-columns: 1fr; }
+  .ey-seen { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+  .ey-paper { width: 150px; }
+  .ea-vs, .sci-vs { grid-template-columns: 1fr; }
+  .cb { grid-template-columns: 1fr; }
+  .cb-board { max-width: 260px; }
+  .b3-steps { padding-left: 20px; }
+}
+/* leaf */
+.lf-ctl .field { flex: 1 1 220px; }
+.lf-pre { margin-top: 10px; gap: 8px; }
+.lf-row { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; margin-top: 14px; }
+.lf-meters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+.lf-m { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; font-weight: 600; color: var(--ink-2); }
+.lf-m .bar i { transition: width .4s; }
+.lf-net { font-weight: 700; font-size: .9rem; padding: 10px 14px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--line); white-space: nowrap; }
+.lf-net.good { color: var(--good); background: var(--good-soft); }
+.lf-net.warn { color: var(--warn); background: var(--warn-soft); }
+/* plants that talk */
+.al-wind { flex: 1 1 240px; }
+.ww-ctl { flex-direction: column; align-items: stretch; }
+.ww-ctl .btns { gap: 8px; }
+.ww-ctl > .btn { align-self: flex-start; }
+.ww-info { margin-top: 12px; padding: 14px 16px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--line); font-size: .93rem; }
+.ww-info h4 { margin: 0 0 6px; font-size: 1.05rem; }
+.ww-info p { margin: 6px 0; }
+.ww-claim { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); border-left: 3px solid var(--accent); }
+@media (max-width: 640px) { .lf-row, .lf-meters { grid-template-columns: 1fr; } .lf-net { white-space: normal; } }
+/* zoology, physics and maths simulations */
+.be-time { flex: 1 1 240px; }
+.fk-ctl .field { flex: 1 1 180px; }
+.cn-ctl .field, .sk-ctl .field { flex: 1 1 260px; }
+.sf-ctl .field { flex: 1 1 200px; }
+.cn-pre, .sk-pre, .sf-pre { margin-top: 10px; gap: 8px; }
+.sk-chart { margin-top: 12px; display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: end; padding: 12px 14px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--line); }
+.sk-legend { display: flex; flex-direction: column; gap: 4px; font-size: .88rem; }
+.sk-bars { display: flex; gap: 8px; align-items: flex-end; height: 80px; }
+.sk-b { display: flex; align-items: flex-end; gap: 2px; height: 100%; }
+.sk-b span { display: none; }
+.sk-b i, .sk-b em { display: block; width: 10px; border-radius: 3px 3px 0 0; transition: height .4s; }
+.sk-b em { opacity: .35; }
+.mh-doors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 16px auto; max-width: 440px; }
+.mh-doors.n10 { grid-template-columns: repeat(5, 1fr); gap: 10px; max-width: 520px; }
+.mh-doors.n100 { grid-template-columns: repeat(10, 1fr); gap: 4px; max-width: 400px; }
+.mh-doors.n100 .mh-door { aspect-ratio: 5 / 6; }
+.mh-door { aspect-ratio: 3 / 4; border-radius: 12px 12px 4px 4px; border: 2px solid rgba(120, 70, 20, .5); background: linear-gradient(160deg, #c98a4b, #8a5427); color: #fff8ec; font: 400 1.7rem/1 var(--display); cursor: pointer; display: flex; align-items: center; justify-content: center; position: relative; transition: transform .15s; padding: 0; }
+.mh-door::after { content: ''; position: absolute; right: 14%; top: 52%; width: 8%; aspect-ratio: 1; border-radius: 50%; background: #f5d27a; }
+.mh-door:hover { transform: translateY(-2px); }
+.mh-door.picked { box-shadow: 0 0 0 3px var(--accent); }
+.mh-door.open { background: var(--card-2); color: var(--ink); font: 1.9rem/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; cursor: default; border-color: var(--line); }
+.mh-door.open::after { display: none; }
+.mh-door.car { background: var(--good-soft); box-shadow: 0 0 0 3px var(--good); }
+.mh-doors.n10 .mh-door { font-size: 1.1rem; }
+.mh-doors.n10 .mh-door.open { font-size: 1.2rem; }
+.mh-doors.n100 .mh-door { border-radius: 3px; border-width: 1px; font-size: .62rem; }
+.mh-doors.n100 .mh-door.open { font-size: .62rem; }
+.mh-doors.n100 .mh-door::after { display: none; }
+.mh-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.mh-stat { padding: 12px 14px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+.mh-stat b { font: 400 2rem/1 var(--display); }
+.mh-stat small { color: var(--ink-3); }
+.mh-acts { min-height: 38px; justify-content: center; }
+.mh-top { justify-content: center; }
+.mh-auto { margin-top: 10px; gap: 8px; }
+@media (max-width: 640px) { .mh-stats, .sk-chart { grid-template-columns: 1fr; } .mh-doors.n100 { gap: 3px; } }
+
+/* ===================== Round 8: plants that sense and move ===================== */
+/* the Venus flytrap */
+.ft-ladder { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+.ft-step { padding: 9px 11px; border-radius: 12px; border: 1px solid var(--line); background: var(--card-2); display: flex; flex-direction: column; gap: 2px; font-size: .8rem; color: var(--ink-2); transition: background .3s, border-color .3s, transform .3s; }
+.ft-step b { font-size: .9rem; color: var(--ink); }
+.ft-step.on { background: var(--accent-soft); border-color: var(--accent); transform: translateY(-2px); }
+.ft-step.on b { color: var(--accent); }
+.ft-mem { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin-top: 10px; font-size: .8rem; font-weight: 600; color: var(--ink-2); opacity: .45; transition: opacity .3s; }
+.ft-mem.on { opacity: 1; }
+.ft-mem .bar > i { transition: width .12s linear; }
+.ft-mem b { min-width: 120px; text-align: right; color: var(--ink); }
+.ft-btns, .mm-btns, .sun-btns { margin-top: 12px; gap: 8px; }
+.ft-btns .btn:disabled, .mm-btns .btn:disabled { opacity: .45; cursor: not-allowed; }
+/* the touch-me-not */
+.mm-chart { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--line); }
+.mm-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: .88rem; margin-bottom: 8px; }
+.mm-bars { display: flex; align-items: flex-end; gap: 6px; height: 92px; }
+.mm-bars > .muted { align-self: center; font-size: .85rem; }
+.mm-bar { flex: 1 1 0; max-width: 34px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; }
+.mm-bar i { display: block; width: 100%; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #7cc35a, #3f8a32); transition: height .5s; }
+.mm-bar.month i { background: linear-gradient(180deg, var(--accent), var(--accent-2)); }
+.mm-bar small { font-size: .66rem; color: var(--ink-3); }
+/* sunflowers that follow the sun */
+.sun-ctl .field { flex: 1 1 260px; }
+.sun-fact { margin: 12px 2px 0; font-size: .86rem; }
+.sun-btns .btn[hidden] { display: none; }
+/* theory widget: roots that find water */
+.rt-row, .bz-row { margin-top: 10px; gap: 8px; }
+.rt-note, .bz-note { margin: 10px 0 0; font-size: .9rem; }
+/* theory widget: the flower that hears bees */
+.bz-stage { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 18px; align-items: center; padding: 12px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--line); }
+.bz-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.bz-petal { fill: #ffd84d; stroke: #e0a800; stroke-width: 1.2; }
+.bz-heart { fill: #f3c623; }
+.bz-stigma { stroke: #f7f2c4; stroke-width: 4; stroke-linecap: round; }
+.bz-jar { opacity: 0; transition: opacity .35s; }
+.bz-jar path { fill: rgba(170, 210, 240, .18); stroke: rgba(130, 180, 220, .9); stroke-width: 2; }
+.bz-jar .bz-shine { fill: none; stroke: rgba(255, 255, 255, .8); stroke-width: 3; stroke-linecap: round; }
+.bz.jar .bz-jar { opacity: 1; }
+.bz-svg.shake .bz-petals { animation: bzShake .07s linear infinite; transform-origin: 100px 85px; }
+@keyframes bzShake { 0% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(1.2px, -.8px) rotate(.6deg); } 50% { transform: translate(-1px, .9px) rotate(-.5deg); } 75% { transform: translate(.8px, 1px) rotate(.4deg); } 100% { transform: translate(0, 0) rotate(0); } }
+.bz-side { display: flex; flex-direction: column; gap: 12px; }
+.bz-meter { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: .85rem; font-weight: 600; color: var(--ink-2); }
+.bz-meter .bar { height: 12px; }
+.bz-meter .bar > i { background: linear-gradient(90deg, #f7c948, #e8890c); transition: none; }
+.bz-meter b { min-width: 46px; text-align: right; color: var(--ink); font-size: 1rem; }
+.bz-clock { font: 400 1.6rem/1 var(--display); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .bz-svg.shake .bz-petals { animation: none; } }
+@media (max-width: 640px) {
+  .ft-ladder { grid-template-columns: 1fr 1fr; }
+  .ft-mem { grid-template-columns: 1fr auto; } .ft-mem > span { grid-column: 1 / -1; }
+  .bz-stage { grid-template-columns: 1fr; } .bz-svg { max-width: 200px; margin: 0 auto; }
+}
+/* home: the full-width card for plants that sense and move */
+.sci-wide { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; gap: 8px 22px; align-items: center; }
+.sci-wide .emoji { margin: 0; }
+.sci-wide h3 { margin-top: 0; }
+.sci-wide p { margin-bottom: 0; }
+.sci-wide .meta { margin: 0; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 760px) { .sci-wide { grid-template-columns: 1fr; } .sci-wide .meta { justify-content: flex-start; } }

@@ -34,9 +34,36 @@ window.SUBJECTS = [
     desc: 'Great painters, their famous works and the letters and notebooks they left, plus the tricks they used: depth, dots of colour and opposite colours.', ready: true,
     topics: [{ id: 'artists', icon: '🖌️', name: 'Artists & their works' }, { id: 'craft', icon: '🔍', name: 'How art works' }]
   },
-  { id: 'body', icon: '🫀', name: 'The human body', long: 'The human body', short: 'Human body', desc: 'Your heart, brain and immune system, shown as pumps, networks and security teams.', ready: false, topics: [] },
-  { id: 'physics', icon: '🪐', name: 'Physics & the universe', long: 'Physics & the universe', short: 'Physics', desc: 'Gravity, light, stars and energy, through things you can push, drop and play with.', ready: false, topics: [] },
-  { id: 'biology', icon: '🌱', name: 'Biology', long: 'Biology', short: 'Biology', desc: 'Cells, DNA and how living things grow, explained as cities, recipes and factories.', ready: false, topics: [] }
+  {
+    id: 'body', icon: '🫀', name: 'The human body', long: 'The human body', short: 'Human body',
+    metaHead: ['In your body', 'In a computer'],
+    desc: 'A see-through 3D body you can turn all the way round: blood flowing through the heart and lungs, and how your eyes, ears, nose, tongue and skin send signals to the brain.', ready: true,
+    topics: [{ id: 'explore', icon: '🧍', name: 'Your body in 3D' }, { id: 'senses', icon: '👁️', name: 'The senses' }, { id: 'blood', icon: '🩸', name: 'Heart & blood' }]
+  },
+  {
+    id: 'physics', icon: '🪐', name: 'Physics & the universe', long: 'Physics & the universe', short: 'Physics',
+    metaHead: ['In nature', 'In everyday tech'],
+    desc: 'Why the Moon does not fall down, why the sky is blue and sunsets are red, and the simple laws behind them, through things you can launch and shine.', ready: true,
+    topics: [{ id: 'motion', icon: '🚀', name: 'Gravity & motion' }, { id: 'light', icon: '🌈', name: 'Light & colour' }]
+  },
+  {
+    id: 'maths', icon: '🔢', name: 'Maths', long: 'Maths you can play with', short: 'Maths',
+    metaHead: ['The maths', 'In computers and life'],
+    desc: 'A puzzle that fools almost everyone, the hidden spirals in a sunflower, and why doubling gets huge so fast, with links to passwords and hacking.', ready: true,
+    topics: [{ id: 'chance', icon: '🎲', name: 'Chance & probability' }, { id: 'patterns', icon: '🌻', name: 'Patterns & growth' }]
+  },
+  {
+    id: 'botany', icon: '🌿', name: 'Botany: plants', long: 'Botany: the secret life of plants', short: 'Botany',
+    metaHead: ['In a plant', 'In you or a computer'],
+    desc: 'How a leaf breathes through thousands of tiny mouths, how plants warn each other and trade food with fungi underground, and plants that count, learn and follow the sun.', ready: true,
+    topics: [{ id: 'life', icon: '🍃', name: 'How plants live' }, { id: 'talk', icon: '📡', name: 'Plants that talk' }, { id: 'move', icon: '🪤', name: 'Plants that sense & move' }]
+  },
+  {
+    id: 'zoology', icon: '🦋', name: 'Zoology: animals', long: 'Zoology: animal super-powers', short: 'Zoology',
+    metaHead: ['In the animal', 'In technology'],
+    desc: 'Bats that see with sound, bees that dance a map, and starlings that fly as one cloud with no leader. Each one has a twin in technology.', ready: true,
+    topics: [{ id: 'senses', icon: '🦇', name: 'Animal super-senses' }, { id: 'groups', icon: '🐝', name: 'Talking & teamwork' }]
+  }
 ];
 
 window.SIMS = [

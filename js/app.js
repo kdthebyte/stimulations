@@ -127,6 +127,27 @@
     start.appendChild(h('div', { class: 'btns', style: 'margin-top:18px' }, [h('a', { class: 'btn primary', href: '#/sim/' + next.id }, [doneCount() ? 'Continue: ' + next.title : 'Start the first simulation']), h('a', { class: 'btn', href: '#/sims' }, ['All ' + SIMS.length + ' simulations →'])]));
     app.appendChild(start);
 
+    /* Round 7: science subjects (body, plants, animals, physics, maths) */
+    if (subj('body') && subj('botany')) {
+      var tags2 = function (sid) { var ns = simsOf(sid).length, nt = theoriesOf(sid).length; return h('div', { class: 'meta' }, [ns ? h('span', { class: 'tag' }, [ns + (ns > 1 ? ' simulations' : ' simulation')]) : null, nt ? h('span', { class: 'tag' }, [nt + (nt > 1 ? ' theories' : ' theory')]) : null]); };
+      var sciCard = function (href, emo, title, text, sid) { return h('a', { class: 'card sim-card fade-in', href: href }, [h('div', { class: 'emoji' }, [emo]), h('h3', {}, [title]), h('p', {}, [text]), sid ? tags2(sid) : null]); };
+      app.appendChild(h('section', { class: 'home-sec' }, [
+        h('div', { class: 'page-head' }, [h('span', { class: 'eyebrow' }, ['🔬 Science']), h('h2', {}, ['Science you can touch']), h('p', { class: 'muted' }, ['Turn a 3D body, watch a leaf breathe, trick a Venus flytrap, hear how plants warn each other, and launch a cannonball into orbit. Every idea is linked to computers and security.'])]),
+        h('div', { class: 'grid' }, [
+          sciCard('#/sim/body3d', '🫀', 'Your body in 3D', 'Turn a see-through body all the way round. Watch blood flow through the heart and lungs, then see how your eyes and ears work.', 'body'),
+          sciCard('#/sim/leaf', '🍃', 'How plants breathe', 'Thousands of tiny mouths on a leaf take in carbon dioxide, let out oxygen and lose water. Change the sunlight and the water and watch them.', null),
+          sciCard('#/sims/botany/talk', '📡', 'Plants that talk', 'A bitten plant warns its neighbours with a smell in the air, and trees trade food with fungi underground: the "wood wide web".', 'botany'),
+          sciCard('#/subject/zoology', '🦇', 'Animal super-senses', 'Bats that see with sound, bees that dance a map, and starlings that fly as one cloud with no leader.', 'zoology'),
+          sciCard('#/subject/physics', '🪐', 'Physics', 'Why the Moon does not fall down, why the sky is blue and sunsets are red, and why a hammer and a feather fall together.', 'physics'),
+          sciCard('#/subject/maths', '🔢', 'Maths', 'The Monty Hall puzzle that fools almost everyone, the golden spiral in a sunflower, and why doubling gets huge so fast.', 'maths'),
+          /* a full-width card, so the grid above stays even */
+          h('a', { class: 'card sim-card fade-in sci-wide', href: '#/sims/botany/move' }, [h('div', { class: 'emoji' }, ['🪤']),
+            h('div', {}, [h('h3', {}, ['Plants that count, learn and move']), h('p', {}, ['A Venus flytrap that counts to five before it eats, a touch-me-not that learns a drop is harmless, and young sunflowers that follow the sun, even indoors.'])]),
+            h('div', { class: 'meta' }, [h('span', { class: 'tag' }, ['🪤 Flytrap']), h('span', { class: 'tag' }, ['🌿 Touch-me-not']), h('span', { class: 'tag' }, ['🌻 Sunflowers'])])])
+        ])
+      ]));
+    }
+
     if (subj('literature') && subj('art')) {
       app.appendChild(h('section', { class: 'home-sec' }, [
         h('div', { class: 'page-head' }, [h('span', { class: 'eyebrow' }, ['📜 Stories & art']), h('h2', {}, ['Old stories, great artists']), h('p', { class: 'muted' }, ['Step into famous plays and epics, then meet the poets and painters behind them: their lives, their works and the books they wrote.'])]),
@@ -139,8 +160,8 @@
     }
 
     app.appendChild(h('div', { class: 'grid home-sec' }, [
-      h('a', { class: 'card sim-card', href: '#/compare' }, [h('div', { class: 'emoji' }, ['⚖️']), h('h3', {}, ['Comparisons']), h('p', {}, ['Human body vs computer, a city vs a network, talking vs networking, old stories vs modern life, and your tools as people.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [COMPARE.reduce(function (n, c) { return n + c.rows.length; }, 0) + ' comparisons'])])]),
-      h('a', { class: 'card sim-card', href: '#/theory' }, [h('div', { class: 'emoji' }, ['📜']), h('h3', {}, ['Theories in plain words']), h('p', {}, ['From the CIA triad to Red Car Theory, the spotlight effect and the nine moods of Indian drama, each big idea with an everyday picture.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [THEORY.length + ' short explainers'])])])
+      h('a', { class: 'card sim-card', href: '#/compare' }, [h('div', { class: 'emoji' }, ['⚖️']), h('h3', {}, ['Comparisons']), h('p', {}, ['Human body vs computer, your senses vs your phone\'s sensors, plants vs networks, a city vs a network, old stories vs modern life, and more.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [COMPARE.reduce(function (n, c) { return n + c.rows.length; }, 0) + ' comparisons'])])]),
+      h('a', { class: 'card sim-card', href: '#/theory' }, [h('div', { class: 'emoji' }, ['📜']), h('h3', {}, ['Theories in plain words']), h('p', {}, ['From the CIA triad to Red Car Theory, the birthday puzzle, plants that count and the nine moods of Indian drama, each big idea with an everyday picture.']), h('div', { class: 'meta' }, [h('span', { class: 'tag' }, [THEORY.length + ' short explainers'])])])
     ]));
   }
 
@@ -217,8 +238,8 @@
     s.quiz.opts.forEach(function (o, j) {
       qo.appendChild(h('button', { class: 'opt', type: 'button', onclick: function (e) {
         [].forEach.call(qo.children, function (b) { b.classList.remove('right', 'wrong'); });
-        if (j === s.quiz.a) { e.currentTarget.classList.add('right'); qr.innerHTML = '✔ <b>Correct.</b> ' + s.quiz.why; if (!prog.quiz[s.id]) { prog.quiz[s.id] = true; save(); } }
-        else { e.currentTarget.classList.add('wrong'); qr.innerHTML = '✘ Not quite, try again.'; }
+        if (j === s.quiz.a) { e.currentTarget.classList.add('right'); qr.innerHTML = '✔ <b>Correct.</b> ' + s.quiz.why; if (window.SFX) SFX.play('right'); if (!prog.quiz[s.id]) { prog.quiz[s.id] = true; save(); } }
+        else { e.currentTarget.classList.add('wrong'); qr.innerHTML = '✘ Not quite, try again.'; if (window.SFX) SFX.play('wrong'); }
       } }, [o]));
     });
     quiz.appendChild(qo); quiz.appendChild(qr);
@@ -232,7 +253,7 @@
         h('div', { class: 'card sec-note' }, [h('h3', {}, [s.noteTitle || '🛡️ Why it matters in security']), h('p', { html: s.security })])
       ])
     ]));
-    window.SIM_MOUNT[s.id](stage, { done: function () { if (!prog.done[s.id]) { prog.done[s.id] = true; save(); toast('✔ Simulation complete: ' + s.title); } } });
+    window.SIM_MOUNT[s.id](stage, { done: function () { if (!prog.done[s.id]) { prog.done[s.id] = true; save(); toast('✔ Simulation complete: ' + s.title); if (window.SFX) SFX.play('done'); } } });
   }
 
   function compare(a, b) {

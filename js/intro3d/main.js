@@ -1,5 +1,5 @@
 /* Simulation · the 3D opening, made entirely of tiny particles.
-   Scroll to grow a glowing nucleus, two particle hands gather out of dust and touch it, it bursts (the big bang),
+   Scroll and a tiny glowing nucleus is built from dust, one particle hand reaches in from behind you and touches it, it bursts (the big bang),
    "Know the unknowns", and then five scenes flow into each other through particles:
    a laptop that comes apart and back together → a spiral galaxy → Earth and the internet → DNA → nerve cells.
    The canvas is see-through: the page's own moving background runs behind it, from the top of the page to the bottom. */
@@ -22,10 +22,10 @@ const mobile = Math.min(screen.width, screen.height) < 700 || matchMedia('(point
 
 const META = [
   { key: 'computer', title: 'Computers', line: 'Screen, keyboard, CPU, memory, storage and battery. Watch a laptop come apart and click back together.', link: '#/subject/computers', linkText: 'Explore computers', hold: 10.6, dir: [0.05, 0.46, 1], fit: 1.0 },
-  { key: 'galaxy', title: 'The universe', line: 'A spiral galaxy like our Milky Way: hundreds of billions of stars, all turning around one centre.', link: '#/subject/physics', linkText: 'Coming soon', hold: 7.5, dir: [0, 0.3, 1], fit: 0.92 },
+  { key: 'galaxy', title: 'The universe', line: 'A spiral galaxy like our Milky Way: hundreds of billions of stars, all turning around one centre.', link: '#/subject/physics', linkText: 'Explore physics', hold: 7.5, dir: [0, 0.3, 1], fit: 0.92 },
   { key: 'earth', title: 'The internet', line: 'Data races between cities as pulses of light in undersea cables, crossing the planet in a fraction of a second.', link: '#/sim/internet', linkText: 'Watch the story', hold: 8.5, dir: [0, 0.12, 1], fit: 1.0 },
-  { key: 'dna', title: 'Life', line: 'DNA: a twisted ladder of four letters (A, T, G and C) that holds the instructions for every living thing.', link: '#/subject/biology', linkText: 'Coming soon', hold: 7, dir: [0, 0.08, 1], fit: 1.0 },
-  { key: 'brain', title: 'You', line: 'Your brain has about 86 billion nerve cells, passing tiny electrical signals to each other right now.', link: '#/subject/body', linkText: 'Coming soon', hold: 7.5, dir: [0.1, 0.2, 1], fit: 0.95 }
+  { key: 'dna', title: 'Life', line: 'DNA: a twisted ladder of four letters (A, T, G and C) that holds the instructions for every living thing.', link: '#/subject/botany', linkText: 'Explore plants', hold: 7, dir: [0, 0.08, 1], fit: 1.0 },
+  { key: 'brain', title: 'You', line: 'Your brain has about 86 billion nerve cells, passing tiny electrical signals to each other right now.', link: '#/subject/body', linkText: 'Explore your body', hold: 7.5, dir: [0.1, 0.2, 1], fit: 0.95 }
 ];
 
 function seen() { try { return sessionStorage.getItem(SEEN) === '1'; } catch (e) { return false; } }
@@ -75,7 +75,7 @@ async function engine() {
 
   const N = mobile ? 12000 : 30000;
   const orb = new Orb(mobile ? 4000 : 9000);
-  const hands = new Hands(mobile ? 12000 : 32000); hands.iters = 1;
+  const hands = new Hands(mobile ? 15000 : 34000); hands.iters = 1;
   const particles = new Particles(N, mobile ? 1 : 2);
   const scenes = [new Computer(mobile), new Galaxy(mobile ? 32000 : 80000), new Earth(mobile), new DNA(mobile), new Brain(mobile)];
   scene.add(orb.group, hands.group, particles.group);
@@ -117,7 +117,7 @@ export async function mount(sec) {
   sec.innerHTML = '';
   sec.className = 'intro intro3d' + (first ? ' stage' : ' lit');
   const pre = el('div', 'intro-pre'); sec.appendChild(pre);
-  const hint = el('div', 'intro-hint', '<span>' + (mobile ? 'Swipe up or tap' : 'Scroll') + ' to wake the light</span><i aria-hidden="true"></i>'); sec.appendChild(hint);
+  const hint = el('div', 'intro-hint', '<span>' + (mobile ? 'Swipe up or tap' : 'Scroll') + ' to build the light</span><i aria-hidden="true"></i>'); sec.appendChild(hint);
   const meter = el('div', 'intro-meter', '<i></i>'); sec.appendChild(meter);
   const skip = el('button', 'intro-skip', 'Skip intro'); skip.type = 'button'; sec.appendChild(skip);
   const title = el('div', 'intro-title', '<span>Know the <em>unknowns</em>.</span>'); sec.appendChild(title);
@@ -198,7 +198,8 @@ export async function mount(sec) {
 
   /* ---- state ---- */
   let phase = first ? 'idle' : 'show';
-  let p = 0, pS = 0, auto = false;
+  let p = 0, pS = 0, pV = 0, auto = false;
+  const ORIGIN = new THREE.Vector3(0, 0, 0), handCfg = { dir: new THREE.Vector3(), up: new THREE.Vector3(), from: new THREE.Vector3(), arc: new THREE.Vector3(), scale: 1.6, gap: 0.012, pull: 0 };
   let tTouch = 0, tBang = 0;
   let cur = -1, nxt = -1, trStart = 0, holdStart = 0, inTransition = false, queued = -1, fromCloud = false;
   let debugHold = false, debugLocal = -1, debugRate = 1;
@@ -313,9 +314,9 @@ export async function mount(sec) {
     if (window.scrollY > 0) window.scrollTo(0, 0);
     lock(true);
     let ty = null;
-    on(window, 'wheel', (e) => { if (document.documentElement.classList.contains('intro-lock')) { e.preventDefault(); addP(e.deltaY * (e.deltaMode === 1 ? 33 : 1) / 1500); } }, { passive: false });
+    on(window, 'wheel', (e) => { if (document.documentElement.classList.contains('intro-lock')) { e.preventDefault(); addP(e.deltaY * (e.deltaMode === 1 ? 33 : 1) / 1700); } }, { passive: false });
     on(window, 'touchstart', (e) => { ty = e.touches[0].clientY; }, { passive: true });
-    on(window, 'touchmove', (e) => { if (document.documentElement.classList.contains('intro-lock')) { e.preventDefault(); if (ty != null) { const y = e.touches[0].clientY; addP((ty - y) / 520); ty = y; } } }, { passive: false });
+    on(window, 'touchmove', (e) => { if (document.documentElement.classList.contains('intro-lock')) { e.preventDefault(); if (ty != null) { const y = e.touches[0].clientY; addP((ty - y) / 620); ty = y; } } }, { passive: false });
     on(window, 'keydown', (e) => {
       if (!document.documentElement.classList.contains('intro-lock')) return;
       if (['ArrowDown', 'PageDown', ' ', 'Spacebar'].indexOf(e.key) >= 0) { e.preventDefault(); addP(0.12); }
@@ -345,38 +346,48 @@ export async function mount(sec) {
 
   function step(now, dt) {
     theme();
-    /* prelude: the nucleus grows with your scroll, the hands gather out of dust */
+    /* prelude: the nucleus is built from dust as you scroll, one hand reaches in from behind you */
     if (phase === 'idle' || phase === 'touch' || phase === 'bang') {
       if (phase === 'idle') {
-        if (auto) p = Math.min(1, p + dt / 3.4);
-        pS += (p - pS) * (1 - Math.pow(0.0015, dt));
+        if (auto) p = Math.min(1, p + dt / 5.5);
+        /* a soft spring follows the scroll: every flick of the wheel becomes one smooth glide, never a jump */
+        const wS = 4.2, acc = wS * wS * (p - pS) - 2 * wS * pV;
+        pV += acc * dt; pS += pV * dt;
+        if (pS < 0) { pS = 0; pV = Math.max(0, pV); }
+        if (pS > 1) { pS = 1; pV = Math.min(0, pV); }
         meter.firstChild.style.transform = 'scaleY(' + pS.toFixed(3) + ')';
         meter.classList.toggle('on', pS > 0.01);
-        if (pS > 0.985 && p >= 1) { phase = 'touch'; tTouch = now; meter.classList.remove('on'); skip.classList.add('gone'); }
+        if (pS > 0.985 && p >= 1) { phase = 'touch'; tTouch = now; meter.classList.remove('on'); skip.classList.add('gone'); if (window.SFX) window.SFX.play('touch'); }
       }
       const pose = preludePose();
       camera.position.copy(pose.pos); camTgt.copy(pose.target); camera.lookAt(camTgt);
       setView(0, 0);
-      const asp = W / H, halfW = Math.tan(baseFov * Math.PI / 360) * pose.pos.z * asp;
+      const asp = W / H, halfW = Math.tan(baseFov * Math.PI / 360) * pose.pos.z * asp, portrait = asp < 0.9;
       const Rf = Math.min(0.66, halfW * 0.3);
-      const g = easeInOut(clamp(pS / 0.78, 0, 1));
-      let R = lerp(0.03, Rf, g), energy = 1 + 0.25 * Math.sin(now * 2.3) * (1 - g);
-      const angle = asp < 0.9 ? 0.85 : asp < 1.2 ? 0.4 : 0.06;
-      const handScale = Math.min(2.0, Math.max(1.25, halfW * 0.95));
-      const enter = easeOut(clamp((pS - 0.38) / 0.62, 0, 1));
-      const form = easeOut(clamp((pS - 0.3) / 0.58, 0, 1));
-      let gap = lerp(halfW * 1.25 + handScale * 1.2, 0.012, enter), pull = 0, fade = 1, glow = smooth((pS - 0.6) / 0.4), blow = 0, touchK = 0;
+      /* the nucleus grows steadily with the scroll (and shrinks again if you scroll back) */
+      const grow = clamp(pS / 0.8, 0, 1), g = 0.5 * grow + 0.5 * smooth(grow);
+      let R = lerp(0.035, Rf, g), energy = (0.85 + 0.25 * g) * (1 + 0.22 * Math.sin(now * 2.3) * (1 - g));
+      /* the hand: from behind you (lower right on wide screens, from below on tall ones), pointing at the light */
+      if (portrait) { handCfg.dir.set(0.42, -0.84, 0.34); handCfg.up.set(0, 0.25, 1); handCfg.from.set(0.2, -0.9, 0.55); handCfg.arc.set(-0.12, 0.08, 0); }
+      else { handCfg.dir.set(0.76, -0.33, 0.56); handCfg.up.set(0, 0.75, 1); handCfg.from.set(0.35, -0.6, 0.7); handCfg.arc.set(0, 0.2, 0); }
+      handCfg.dir.normalize();
+      handCfg.scale = portrait ? Math.min(1.9, Math.max(1.2, halfW * 1.05)) : Math.min(2.1, Math.max(1.4, halfW * 0.62));
+      const form = smooth((pS - 0.16) / 0.42), reach = smooth((pS - 0.5) / 0.38);
+      const kA = clamp((pS - 0.16) / 0.8, 0, 1), approach = kA * kA * kA * (kA * (kA * 6 - 15) + 10);
+      let fade = 1, glow = smooth((pS - 0.55) / 0.45), blow = 0, touchK = 0, feed = 1;
+      handCfg.gap = 0.012; handCfg.pull = 0;
       if (phase === 'touch') {
         const k = clamp((now - tTouch) / 0.95, 0, 1);
-        touchK = k;
-        orb.touch(now - tTouch, new THREE.Vector3(1, 0.1, 0.2), new THREE.Vector3(-1, -0.1, 0.2));
+        touchK = smooth(k); feed = 1 - k;
+        orb.touch(now - tTouch, handCfg.dir, handCfg.dir.clone().negate());
         energy = 1 + 1.4 * k * k; R = Rf * (1 + 0.06 * Math.sin(k * 30) * k); glow = 1 + k;
+        handCfg.gap = lerp(0.012, -0.012, touchK);
         if (k >= 1) bang(now);
       }
       if (phase === 'bang') {
         const k = now - tBang;
-        touchK = 1;
-        pull = easeOut(clamp(k / 1.6, 0, 1)) * halfW * 0.25; fade = clamp(1 - k / 2.4, 0, 1); glow = Math.max(0, 1.6 - k * 2.5);
+        touchK = 1; feed = 0;
+        handCfg.pull = easeOut(clamp(k / 1.6, 0, 1)) * halfW * 0.25; fade = clamp(1 - k / 2.4, 0, 1); glow = Math.max(0, 1.6 - k * 2.5);
         blow = easeOut(clamp(k / 2.0, 0, 1));
         orb.group.visible = false;
         const fk = clamp(k / 0.9, 0, 1);
@@ -388,11 +399,11 @@ export async function mount(sec) {
         if (k > 0.7 && !title.classList.contains('on')) title.classList.add('on');
         if (k > 3.1) startShowFromBang(now);
       }
-      orb.update(now, R, energy, clamp(1 - g * 1.4, 0, 1), camera);
-      hands.group.visible = (enter > 0.001 || form > 0.02) && fade > 0.001;
-      hands.place(new THREE.Vector3(0, 0, 0), R, gap, handScale, now, angle, pull, enter);
-      if (hands.group.visible) hands.animate(now, enter, touchK, blow);
-      hands.update(now, new THREE.Vector3(0, 0, 0), R, glow * energy, form, blow, fade);
+      orb.update(now, R, energy, clamp(1 - g * 1.4, 0, 1), camera, pS, feed);
+      hands.group.visible = form > 0.001 && fade > 0.001;
+      hands.place(ORIGIN, R, approach, now, handCfg);
+      if (hands.group.visible) hands.animate(now, reach, touchK, blow);
+      hands.update(now, ORIGIN, R, glow * energy, form, blow, fade);
       particles.update(now);
       return;
     }
@@ -459,6 +470,7 @@ export async function mount(sec) {
     }
     particles.set({ pos, col, key: key0 }, { pos: bpos, col: bcol, key: null }, { now, matA: identity, matB: identity, T0: 0, Ddis: 0.06, T1: 0, Dasm: 0, minTravel: 2.4, mode: 'burst', holdB: true, showA: false, heat: 1, trail: 0.07 });
     particles.u.uDrift.value = 0;
+    if (window.SFX) window.SFX.play('bang');
     flashEl.classList.add('on'); setTimeout(() => flashEl.classList.remove('on'), 60);
     setTimeout(() => { if (alive) { lock(false); } }, 900);
   }
@@ -577,7 +589,7 @@ export async function mount(sec) {
   if (reduce) on(window, 'intro3d-built', () => renderStatic());
   themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
   if (io) io.observe(sec);
-  if (/[?&]debug\b/.test(location.search)) window.__intro = { skip: () => skipIntro(), jump: (j) => jump(j), hold: (v) => { debugHold = !!v; }, local: (v) => { debugLocal = v; }, pre: (v) => { if (phase === 'idle') { p = v; pS = v; hint.classList.remove('on'); } }, rate: (v) => { debugRate = v; }, parts: { hands, orb, scenes, camera }, state: () => ({ phase, cur, nxt, inTransition, pS }) };
+  if (/[?&]debug\b/.test(location.search)) window.__intro = { skip: () => skipIntro(), jump: (j) => jump(j), hold: (v) => { debugHold = !!v; }, local: (v) => { debugLocal = v; }, pre: (v) => { if (phase === 'idle') { p = v; pS = v; pV = 0; hint.classList.remove('on'); } }, rate: (v) => { debugRate = v; }, parts: { hands, orb, scenes, camera }, state: () => ({ phase, cur, nxt, inTransition, pS }) };
   const onScroll = () => { document.body.classList.toggle('over-intro', window.scrollY < sec.offsetHeight - 70); };
   on(window, 'scroll', onScroll, { passive: true }); onScroll();
   on(document, 'visibilitychange', () => { if (document.hidden) visible = false; else { visible = true; run(); } });

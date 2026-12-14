@@ -1,0 +1,5 @@
+Body shape: the MakeHuman base mesh (hm08), released as CC0 (public domain) in September 2020
+by Data Collection AB, Joel Palmius and Jonas Hauquier. https://github.com/makehumancommunity/makehuman
+body.bin holds about 40,000 points spread evenly over that mesh's skin (with their normals and a few region tags
+for the ears, nose, lips and hands), plus points on its tongue helper. The heart, lungs, brain, blood vessels,
+eyes, inner ears and nerves inside the body are drawn by js/body3d.js.
